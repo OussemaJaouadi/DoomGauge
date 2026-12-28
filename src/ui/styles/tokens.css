@@ -1,42 +1,67 @@
-/* DoomGauge design tokens. The only place colours, type sizes, spacing and radii are defined.
-   Direction-specific choices (display face, popup size) are filled in once a mockup is approved. */
+/* DoomGauge — The Weight Canvas design tokens.
+   Local variable fonts only (public/fonts/*.woff2); zero network requests. */
+
+@font-face {
+  font-family: 'Golos Text';
+  src: url('/fonts/golos-text.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Spline Sans Mono';
+  src: url('/fonts/spline-sans-mono.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
   color-scheme: light dark;
 
-  /* Platform hues double as the visual map; each pair keeps ≥ 4.5:1 against its theme's surfaces. */
-  --platform-youtube: #c8262e;
-  --platform-instagram: #7b2fd0;
-  --platform-facebook: #1a5fcf;
+  /* Light mode — cool overcast silver, zero #FFF glare */
+  --bg: #eceef2;
+  --surface: #e3e6ec;
+  --raised: #d9dde5;
+  --border: rgba(18, 20, 24, 0.14);
+  --border-strong: rgba(18, 20, 24, 0.3);
+  --text: #121418;
+  --text-muted: #555d6a;
+  --text-disabled: #8f97a3;
+  --accent: #2967d8;
+  --accent-strong: #1e4eb0;
+  --danger: #c63b3b;
 
-  --bg: #f4f5f3;
-  --surface: #ffffff;
-  --raised: #e6e9e4;
-  --border: #d8dce0;
-  --text: #171c22;
-  --text-muted: #5b6672;
-  --text-disabled: #a2abb4;
-  --accent: #2f56c9;
-  --accent-strong: #1e3fa3;
-  --danger: #c8262e;
+  /* Weight Canvas pigments — monochrome-first + calm cobalt + restrained vermilion */
+  --watched: #1e222a;
+  --skipped: #c4cbd6;
+  --pull-watched: #2967d8;
+  --pull-skipped: #b5cbf0;
+  --bedtime: #c63b3b;
 
-  /* Concept hues: runs and the night window. Grouping, never grading. */
-  --run: #0f8b80;
-  --night: #b5690b;
-  --night-tint: rgba(181, 105, 11, 0.08);
+  /* Platform map for Trends / Sittings attribution */
+  --platform-youtube: #c63b3b;
+  --platform-instagram: #7c3aed;
+  --platform-facebook: #2967d8;
 
-  /* Ink levels for density cells, strongest first. */
-  --ink-1: #171c22;
-  --ink-2: #2e363f;
-  --ink-3: #434c56;
-  --ink-4: #5b6672;
-  --ink-5: #9aa3ad;
-  --ink-6: #b4bbc2;
-  --ink-7: #c3c9cf;
+  /* Compatibility tokens for shared charts */
+  --run: #2967d8;
+  --night: #c63b3b;
+  --night-tint: rgba(198, 59, 59, 0.08);
+  --ink-1: #121418;
+  --ink-2: #2b303a;
+  --ink-3: #454c59;
+  --ink-4: #555d6a;
+  --ink-5: #8a929e;
+  --ink-6: #aeb6c4;
+  --ink-7: #c4cbd6;
 
-  --font-text: 'IBM Plex Sans', system-ui, sans-serif;
-  --font-numbers: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-  --font-display: var(--font-text); /* set by the approved direction */
+  --hover-surface: rgba(18, 20, 24, 0.055);
+  --active-surface: rgba(18, 20, 24, 0.1);
+
+  --font-text: 'Golos Text', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-numbers: 'Spline Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
   --size-1: 12px;
   --size-2: 14px;
@@ -46,82 +71,90 @@
   --size-6: 24px;
   --size-7: 32px;
 
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 28px;
-
   --radius-1: 2px;
-  --radius-2: 6px;
-
-  --control-height: 32px;
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --radius-2: 4px;
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--text);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --platform-youtube: #f0565c;
-    --platform-instagram: #c084fc;
-    --platform-facebook: #5ea0f8;
+    --bg: #0b0c0e;
+    --surface: #121418;
+    --raised: #1a1d24;
+    --border: rgba(241, 243, 245, 0.14);
+    --border-strong: rgba(241, 243, 245, 0.28);
+    --text: #f1f3f5;
+    --text-muted: #8a929e;
+    --text-disabled: #555d6a;
+    --accent: #4c8bf5;
+    --accent-strong: #6ea3ff;
+    --danger: #e05a5a;
 
-    --bg: #0f1216;
-    --surface: #171c22;
-    --raised: #1f262e;
-    --border: #2b333d;
-    --text: #e8ebee;
-    --text-muted: #8b96a3;
-    --text-disabled: #5b6672;
-    --accent: #6f8fe6;
-    --accent-strong: #8fa8f0;
-    --danger: #e5484d;
-    --run: #3fc9bc;
-    --night: #e8a33d;
-    --night-tint: rgba(232, 163, 61, 0.07);
+    --watched: #e2e8f0;
+    --skipped: #313742;
+    --pull-watched: #4c8bf5;
+    --pull-skipped: #1f3457;
+    --bedtime: #e05a5a;
 
-    --ink-1: #e8ebee;
-    --ink-2: #cdd3d9;
-    --ink-3: #b9c0c7;
-    --ink-4: #8b96a3;
-    --ink-5: #5f6974;
-    --ink-6: #4a535d;
-    --ink-7: #3b434c;
+    --platform-youtube: #e05a5a;
+    --platform-instagram: #a78bfa;
+    --platform-facebook: #4c8bf5;
+
+    --run: #4c8bf5;
+    --night: #e05a5a;
+    --night-tint: rgba(224, 90, 90, 0.08);
+    --ink-1: #f1f3f5;
+    --ink-2: #d2d7df;
+    --ink-3: #b0b7c2;
+    --ink-4: #8a929e;
+    --ink-5: #5a6270;
+    --ink-6: #3d4450;
+    --ink-7: #2b303a;
+
+    --hover-surface: rgba(241, 243, 245, 0.06);
+    --active-surface: rgba(241, 243, 245, 0.11);
   }
 }
 
 :root[data-theme='dark'] {
-  --platform-youtube: #f0565c;
-  --platform-instagram: #c084fc;
-  --platform-facebook: #5ea0f8;
+  color-scheme: dark;
+  --bg: #0b0c0e;
+  --surface: #121418;
+  --raised: #1a1d24;
+  --border: rgba(241, 243, 245, 0.14);
+  --border-strong: rgba(241, 243, 245, 0.28);
+  --text: #f1f3f5;
+  --text-muted: #8a929e;
+  --text-disabled: #555d6a;
+  --accent: #4c8bf5;
+  --accent-strong: #6ea3ff;
+  --danger: #e05a5a;
 
-  --bg: #0f1216;
-  --surface: #171c22;
-  --raised: #1f262e;
-  --border: #2b333d;
-  --text: #e8ebee;
-  --text-muted: #8b96a3;
-  --text-disabled: #5b6672;
-  --accent: #6f8fe6;
-  --accent-strong: #8fa8f0;
-  --danger: #e5484d;
-  --run: #3fc9bc;
-  --night: #e8a33d;
-  --night-tint: rgba(232, 163, 61, 0.07);
+  --watched: #e2e8f0;
+  --skipped: #313742;
+  --pull-watched: #4c8bf5;
+  --pull-skipped: #1f3457;
+  --bedtime: #e05a5a;
 
-  --ink-1: #e8ebee;
-  --ink-2: #cdd3d9;
-  --ink-3: #b9c0c7;
-  --ink-4: #8b96a3;
-  --ink-5: #5f6974;
-  --ink-6: #4a535d;
-  --ink-7: #3b434c;
+  --platform-youtube: #e05a5a;
+  --platform-instagram: #a78bfa;
+  --platform-facebook: #4c8bf5;
+
+  --run: #4c8bf5;
+  --night: #e05a5a;
+  --night-tint: rgba(224, 90, 90, 0.08);
+  --ink-1: #f1f3f5;
+  --ink-2: #d2d7df;
+  --ink-3: #b0b7c2;
+  --ink-4: #8a929e;
+  --ink-5: #5a6270;
+  --ink-6: #3d4450;
+  --ink-7: #2b303a;
+
+  --hover-surface: rgba(241, 243, 245, 0.06);
+  --active-surface: rgba(241, 243, 245, 0.11);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
 }

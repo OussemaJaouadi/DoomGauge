@@ -16,6 +16,7 @@ import {
   type UptimeWindow,
   type VisitCursor,
 } from '../shared/messages';
+import { DEFAULT_MIRROR_CONFIG, parseMirrorConfig, type MirrorConfig } from '../shared/mirror';
 import { isDateKey, type DateRange } from '../shared/time';
 import type { ActivityData, Visit } from '../shared/visit';
 
@@ -124,4 +125,20 @@ export async function readUptime(range: DateRange): Promise<UptimeWindow[]> {
   throw readError(response);
 }
 
-void ({ readActivity, readAllVisits, readVisits, readUptime, onActivityChanged } satisfies ActivitySource);
+export async function readMirror(): Promise<MirrorConfig> {
+  const response = await send({ type: 'mirror:get' });
+  if (response.ok && 'config' in response) {
+    return parseMirrorConfig(response.config) ?? { ...DEFAULT_MIRROR_CONFIG };
+  }
+  throw readError(response);
+}
+
+export async function saveMirror(config: MirrorConfig): Promise<MirrorConfig> {
+  const response = await send({ type: 'mirror:set', config });
+  if (response.ok && 'config' in response) {
+    return parseMirrorConfig(response.config) ?? config;
+  }
+  throw readError(response);
+}
+
+void ({ readActivity, readAllVisits, readVisits, readUptime, readMirror, saveMirror, onActivityChanged } satisfies ActivitySource);

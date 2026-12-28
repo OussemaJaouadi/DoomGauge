@@ -228,3 +228,16 @@ describe('visits:query', () => {
     expect(tooWide).toMatchObject({ ok: false, code: 'invalid-request' });
   });
 });
+
+describe('mirror:get and mirror:set', () => {
+  test('extension pages can update mirror config and collectors can read it (but never write it)', async () => {
+    const { handler } = setup();
+    const initial = await handler.handle({ type: 'mirror:get' }, collector());
+    expect(initial).toEqual({ ok: true, config: { pill: false, airlockMinutes: 0, airlockAtWindDown: false, windDownMinutes: 1380 } });
+
+    const next = { pill: true, airlockMinutes: 15 as const, airlockAtWindDown: true, windDownMinutes: 1350 as const };
+    expect(await handler.handle({ type: 'mirror:set', config: next }, collector())).toMatchObject({ ok: false, code: 'invalid-request' });
+    expect(await handler.handle({ type: 'mirror:set', config: next }, appTab())).toEqual({ ok: true, config: next });
+    expect(await handler.handle({ type: 'mirror:get' }, collector())).toEqual({ ok: true, config: next });
+  });
+});

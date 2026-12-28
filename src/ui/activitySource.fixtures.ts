@@ -5,6 +5,7 @@
 
 import { addDays, dayCount, localDateKey, localMidnight, splitByLocalHour, type DateRange } from '../shared/time';
 import { MAX_QUERY_DAYS, type ActivitySource, type UptimeWindow } from '../shared/messages';
+import { DEFAULT_MIRROR_CONFIG, type MirrorConfig } from '../shared/mirror';
 import { PLATFORMS, emptyRollup, isQuickSkip, type ActivityData, type DayRollup, type Platform, type Visit } from '../shared/visit';
 
 const HISTORY_DAYS = 60;
@@ -234,9 +235,20 @@ export async function readUptime(range: DateRange): Promise<UptimeWindow[]> {
   return generated(Date.now()).uptime.filter((window) => window.to >= fromMs && window.from <= toMs);
 }
 
+let fixtureMirror: MirrorConfig = { ...DEFAULT_MIRROR_CONFIG };
+
+export async function readMirror(): Promise<MirrorConfig> {
+  return { ...fixtureMirror };
+}
+
+export async function saveMirror(config: MirrorConfig): Promise<MirrorConfig> {
+  fixtureMirror = { ...config };
+  return { ...fixtureMirror };
+}
+
 /** Fixtures never change; the listener is accepted so both sources share one signature. */
 export function onActivityChanged(_listener: (dates: string[]) => void): () => void {
   return () => undefined;
 }
 
-void ({ readActivity, readAllVisits, readVisits, readUptime, onActivityChanged } satisfies ActivitySource);
+void ({ readActivity, readAllVisits, readVisits, readUptime, readMirror, saveMirror, onActivityChanged } satisfies ActivitySource);

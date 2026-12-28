@@ -3,9 +3,11 @@
 // environment so the whole loop can run against fakes in tests.
 
 import { findReel, type ReelCandidate, type Viewport } from './detector';
+import { createReelMirror } from './mirror';
 import { Outbox } from './outbox';
 import { VisitTimer } from './visitTimer';
 import { failure, isResponse, type Request, type Response } from '../shared/messages';
+import { parseMirrorConfig } from '../shared/mirror';
 import { platformForUrl, reelIdFromUrl } from '../shared/platforms';
 import type { EndCause, EntryRoute, Platform, VisitStatus } from '../shared/visit';
 
@@ -20,6 +22,9 @@ export const FOCUS_RECHECK_MS = 2000;
 export const SEND_TIMEOUT_MS = 3000;
 /** Playback whose `currentTime` has not moved for this long is treated as buffering. */
 const STALL_MS = 1000;
+const MIRROR_GAP_MS = 180_000;
+const MIRROR_REFRESH_MS = 5 * 60_000;
+const MIRROR_SKIP_MS = 10_000;
 
 /** Referrer host category (R20): same platform is the feed, none is a link, anything else external. */
 export function entryRouteFor(platform: Platform, referrer: string): EntryRoute {
@@ -114,6 +119,32 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
 
   // Media state.
   const buffering = new WeakSet<HTMLVideoElement>();
+  const mirror = createReelMirror(platform, doc, env.window);
+  let sittingId = 0;
+  let sittingBaseMs = 0;
+  let sittingReels = 0;
+  let sittingSkipped = 0;
+  let sittingLastWall = 0;
+  let lastMirrorFetch = -Infinity;
+  let mirrorFetchBusy = false;
+
+  function refreshMirrorConfig(): void {
+    const monoNow = env.mono();
+    if (mirrorFetchBusy || monoNow - lastMirrorFetch < MIRROR_REFRESH_MS) {
+      return;
+    }
+    mirrorFetchBusy = true;
+    lastMirrorFetch = monoNow;
+    void sendWithTimeout(env, { type: 'mirror:get' }).then((response) => {
+      mirrorFetchBusy = false;
+      if (!stopped && response.ok && 'config' in response) {
+        const parsed = parseMirrorConfig(response.config);
+        if (parsed) {
+          mirror.setConfig(parsed);
+        }
+      }
+    });
+  }
   let progress: { video: HTMLVideoElement; time: number; at: number } | undefined;
 
   // Shape 2 facts (R20): the first visit after this page load carries the entry route; a route
@@ -230,6 +261,11 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     if (!final) {
       return;
     }
+    sittingBaseMs += final.activeMs;
+    if (final.activeMs < MIRROR_SKIP_MS) {
+      sittingSkipped += 1;
+    }
+    sittingLastWall = env.wall();
     recentReels.unshift(final.reelId);
     recentReels.length = Math.min(recentReels.length, 2);
     endedSeen = false;
@@ -293,11 +329,31 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       if (timer.current && timer.sample(false) === 'changed') {
         snapshotSoon();
       }
+      mirror.update({
+        onReel: routeId !== undefined,
+        activeMs: sittingBaseMs + (timer.current?.activeMs ?? 0),
+        reels: sittingReels,
+        skipped: sittingSkipped,
+        nowMs: env.wall(),
+        sittingId,
+      });
       flushIfReady();
       return;
     }
     const counts = eligible(candidate.video);
+    if (counts) {
+      refreshMirrorConfig();
+    }
     if (!timer.current && counts) {
+      const nowWall = env.wall();
+      if (sittingLastWall === 0 || nowWall - sittingLastWall > MIRROR_GAP_MS) {
+        sittingId += 1;
+        sittingBaseMs = 0;
+        sittingReels = 0;
+        sittingSkipped = 0;
+      }
+      sittingReels += 1;
+      sittingLastWall = nowWall;
       const facts: { passes?: number; back?: boolean; entry?: EntryRoute } = { passes };
       if (recentReels[1] !== undefined && recentReels[1] === candidate.reelId) {
         facts.back = true;
@@ -322,6 +378,15 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       } else if (counts && env.mono() - lastSnapshotAt >= CHECKPOINT_MS) {
         snapshotNow();
       }
+      sittingLastWall = env.wall();
+      mirror.update({
+        onReel: true,
+        activeMs: sittingBaseMs + timer.current.activeMs,
+        reels: sittingReels,
+        skipped: sittingSkipped,
+        nowMs: sittingLastWall,
+        sittingId,
+      });
     }
     flushIfReady();
   }
@@ -459,6 +524,7 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     cancelTransition();
     env.clearInterval(interval);
     setObserving(false);
+    mirror.destroy();
     for (const [target, name, listener, capture] of subscriptions) {
       target.removeEventListener(name, listener, capture);
     }

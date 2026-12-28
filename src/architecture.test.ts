@@ -227,12 +227,9 @@ describe('module boundaries', () => {
       'src/ui/copy.ts',
       'src/collector/collector.ts',
       'src/ui/app/charts.tsx',
-      'src/ui/review/model.ts',
       'src/ui/analysis/weeks.ts',
       'src/ui/activitySource.fixtures.ts',
       'src/background/handleMessage.ts',
-      'src/ui/PopupApp.tsx',
-      'src/ui/glyphs.tsx',
     ]);
     const oversized = NON_TEST.filter((file) => {
       const rel = relative(ROOT, file);

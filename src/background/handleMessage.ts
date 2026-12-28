@@ -2,6 +2,7 @@
 // Collectors may only save visits for the site they run on; pages may only read.
 
 import { StorageError, type OpenDatabase } from './database';
+import { readMirrorConfig, writeMirrorConfig } from './mirrorConfig';
 import { readRollups, readVisits } from './readActivity';
 import type { Uptime } from './uptime';
 import { saveVisit } from './saveVisit';
@@ -10,6 +11,7 @@ import {
   VISITS_PAGE_SIZE,
   failure,
   messageType,
+  parseMirrorSetRequest,
   parseQueryRequest,
   parseUptimeQueryRequest,
   parseVisitsQueryRequest,
@@ -192,6 +194,31 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
     return { ok: true, windows };
   }
 
+  async function mirrorGet(sender: chrome.runtime.MessageSender): Promise<Response> {
+    const allowedPage = isExtensionPage(sender, deps.extensionId, deps.extensionOrigin);
+    const collector = allowedPage ? undefined : collectorSender(sender, deps.extensionId);
+    if (!allowedPage && !collector) {
+      return failure('invalid-request', 'Unexpected sender.');
+    }
+    if (collector && !takeToken(buckets, collector.tabId, now())) {
+      return failure('rate-limited');
+    }
+    const config = await readMirrorConfig(deps.open);
+    return { ok: true, config };
+  }
+
+  async function mirrorSet(message: unknown, sender: chrome.runtime.MessageSender): Promise<Response> {
+    if (!isExtensionPage(sender, deps.extensionId, deps.extensionOrigin)) {
+      return failure('invalid-request', 'Unexpected sender.');
+    }
+    const request = parseMirrorSetRequest(message);
+    if (!request) {
+      return failure('invalid-request', 'Malformed mirror config.');
+    }
+    const config = await writeMirrorConfig(deps.open, request.config);
+    return { ok: true, config };
+  }
+
   function guarded(work: () => Promise<Response>): Promise<Response> {
     deps.uptime?.tick();
     return work().catch((cause: unknown) => {
@@ -214,6 +241,10 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
           return guarded(() => visitsPage(message, sender));
         case 'uptime:query':
           return guarded(() => uptime(message, sender));
+        case 'mirror:get':
+          return guarded(() => mirrorGet(sender));
+        case 'mirror:set':
+          return guarded(() => mirrorSet(message, sender));
         default:
           return undefined;
       }

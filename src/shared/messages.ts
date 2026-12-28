@@ -2,6 +2,7 @@
 // Visit payload validation lives in `parseVisit.ts`. Parsing copies known fields into new
 // objects; unknown fields never reach storage.
 
+import { parseMirrorConfig, type MirrorConfig } from './mirror';
 import { isDateKey, type DateRange } from './time';
 import { isPlatform, type ActivityData, type DayRollup, type Visit } from './visit';
 
@@ -31,74 +32,28 @@ export function isPermanent(code: FailureCode): boolean {
   return PERMANENT.has(code);
 }
 
-export interface SaveRequest {
-  type: 'visit:save';
-  visit: Visit;
-  droppedSinceAck: number;
-}
-export interface FocusRequest {
-  type: 'focus:check';
-}
-export interface QueryRequest {
-  type: 'activity:query';
-  fromDate: string;
-  toDate: string;
-}
+export interface SaveRequest { type: 'visit:save'; visit: Visit; droppedSinceAck: number; }
+export interface FocusRequest { type: 'focus:check'; }
+export interface QueryRequest { type: 'activity:query'; fromDate: string; toDate: string; }
 /** Position in the `(startedAt, id)` order; the next page starts strictly after it. */
-export interface VisitCursor {
-  startedAt: number;
-  id: string;
-}
-export interface VisitsQueryRequest {
-  type: 'visits:query';
-  after?: VisitCursor;
-  /** Both or neither: local days, by start time. */
-  fromDate?: string;
-  toDate?: string;
-}
-export interface UptimeQueryRequest {
-  type: 'uptime:query';
-  fromDate: string;
-  toDate: string;
-}
-export type Request = SaveRequest | FocusRequest | QueryRequest | VisitsQueryRequest | UptimeQueryRequest;
+export interface VisitCursor { startedAt: number; id: string; }
+export interface VisitsQueryRequest { type: 'visits:query'; after?: VisitCursor; fromDate?: string; toDate?: string; }
+export interface UptimeQueryRequest { type: 'uptime:query'; fromDate: string; toDate: string; }
+export interface MirrorGetRequest { type: 'mirror:get'; }
+export interface MirrorSetRequest { type: 'mirror:set'; config: MirrorConfig; }
+export type Request = SaveRequest | FocusRequest | QueryRequest | VisitsQueryRequest | UptimeQueryRequest | MirrorGetRequest | MirrorSetRequest;
 
 /** A stretch during which the worker was alive (R21). */
-export interface UptimeWindow {
-  from: number;
-  to: number;
-}
+export interface UptimeWindow { from: number; to: number; }
 
-export interface SaveAck {
-  ok: true;
-  focused: boolean;
-  revision: number;
-}
-export interface FocusAck {
-  ok: true;
-  focused: boolean;
-}
-export interface QueryResult {
-  ok: true;
-  days: DayRollup[];
-  savingIssues: number;
-  readAt: number;
-}
-export interface VisitsPage {
-  ok: true;
-  /** At most `VISITS_PAGE_SIZE`; fewer means this is the last page. */
-  visits: Visit[];
-}
-export interface Failure {
-  ok: false;
-  code: FailureCode;
-  message?: string;
-}
-export interface UptimeResult {
-  ok: true;
-  windows: UptimeWindow[];
-}
-export type Response = SaveAck | FocusAck | QueryResult | VisitsPage | UptimeResult | Failure;
+export interface SaveAck { ok: true; focused: boolean; revision: number; }
+export interface FocusAck { ok: true; focused: boolean; }
+export interface QueryResult { ok: true; days: DayRollup[]; savingIssues: number; readAt: number; }
+export interface VisitsPage { ok: true; visits: Visit[]; }
+export interface Failure { ok: false; code: FailureCode; message?: string; }
+export interface UptimeResult { ok: true; windows: UptimeWindow[]; }
+export interface MirrorResult { ok: true; config: MirrorConfig; }
+export type Response = SaveAck | FocusAck | QueryResult | VisitsPage | UptimeResult | MirrorResult | Failure;
 
 export interface ActivityChanged {
   type: 'activity:changed';
@@ -111,6 +66,8 @@ export interface ActivitySource {
   readAllVisits(): Promise<Visit[]>;
   readVisits(range: DateRange): Promise<Visit[]>;
   readUptime(range: DateRange): Promise<UptimeWindow[]>;
+  readMirror(): Promise<MirrorConfig>;
+  saveMirror(config: MirrorConfig): Promise<MirrorConfig>;
   onActivityChanged(listener: (dates: string[]) => void): () => void;
 }
 
@@ -158,6 +115,14 @@ export function parseQueryRequest(message: unknown): QueryRequest | undefined {
 export function parseUptimeQueryRequest(message: unknown): UptimeQueryRequest | undefined {
   const range = parseDateRange(message, 'uptime:query');
   return range ? { type: 'uptime:query', ...range } : undefined;
+}
+
+export function parseMirrorSetRequest(message: unknown): MirrorSetRequest | undefined {
+  if (!isRecord(message) || message.type !== 'mirror:set') {
+    return undefined;
+  }
+  const config = parseMirrorConfig(message.config);
+  return config ? { type: 'mirror:set', config } : undefined;
 }
 
 export function isUptimeWindow(value: unknown): value is UptimeWindow {

@@ -1,174 +1,198 @@
-// The app (R23): one page, the route is the view, every block fed by one model.
+// DoomGauge App — The Weight Canvas. One whisper-quiet top bar, 4 calm views (Today, Sittings,
+// Trends, Settings), zero sidebar, zero cards, zero pill badges, zero fake Account widget.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { addDays, localDateKey } from '../shared/time';
-import { Dialog, DialogContent } from './components/dialog';
-import { ScrollArea } from './components/scroll-area';
-import { Skeleton } from './components/skeleton';
-import { TooltipProvider } from './components/tooltip';
+import { buildRuns } from './analysis/runs';
+import { buildDayWeight, buildWeekWeights } from './analysis/weight';
+import { recordedDays } from './analysis/weeks';
 import { copy } from './copy';
+import { formatDayShort } from './format';
+import { cn } from './lib/cn';
 import { MotionProvider } from './motion';
 import { Notice } from './Notice';
-import { DayView } from './review/DayView';
-import { Records } from './review/Records';
-import { activeRuleCount } from './analysis/filters';
-import { buildReviewModel, extendedRange } from './review/model';
-import { readAllVisits } from '#activity';
-import { buildVisitsExport, downloadExport, exportFilename, localTimeZone } from './exportJson';
-import { RANGE_DAYS, type DateRange } from './summarize';
+import { useTheme } from './ThemeSwitch';
 import { useVisits } from './useVisits';
-import { Drawer } from './app/Drawer';
-import { resolveEvidence } from './app/evidence';
-import { Block } from './app/Instrument';
-import { NightsPage } from './app/pages/Nights';
-import { OverviewPage } from './app/pages/Overview';
-import { RunsPage } from './app/pages/Runs';
 import { SettingsPage } from './app/pages/Settings';
-import { TimePage } from './app/pages/Time';
+import { SittingsPage } from './app/pages/Sittings';
+import { TodayPage } from './app/pages/Today';
 import { TrendsPage } from './app/pages/Trends';
-import { ViewingPage } from './app/pages/Viewing';
-import { navigate, PAGES, useRoute, type PageProps, type Route } from './app/router';
-import { Sidebar, Topbar } from './app/Shell';
-import { useSettings } from './app/useSettings';
+import { buildHash, navigate, PAGES, useRoute, type Page } from './app/router';
+import { useMirrorConfig, useSettings } from './app/useSettings';
 
-const SIDEBAR_KEY = 'doomgauge.sidebar';
-
-function routeRange(route: Route, today: string): DateRange {
-  if (route.from && route.to) {
-    return { fromDate: route.from, toDate: route.to };
-  }
-  const toDate = route.to ?? today;
-  return { fromDate: addDays(toDate, -(RANGE_DAYS[route.rangeKind] - 1)), toDate };
-}
+const NAV_LABELS: Record<Page, string> = {
+  today: 'Today',
+  sittings: 'Sittings',
+  trends: 'Trends',
+  settings: 'Settings',
+};
 
 export function App() {
   const [settings, updateSettings] = useSettings();
+  const mirror = useMirrorConfig();
+  const [theme, setTheme] = useTheme();
   const route = useRoute(settings.openOn);
   const today = localDateKey(Date.now());
-  const range = useMemo(() => routeRange(route, today), [route, today]);
-  const extended = useMemo(() => extendedRange(range, today), [range, today]);
-  const read = useVisits(extended, false);
-  const rules = useMemo(() => (route.platformPage ? [{ field: 'platform' as const, operator: 'in' as const, values: [route.platformPage] }, ...route.rules.filter((rule) => rule.field !== 'platform')] : route.rules), [route.platformPage, route.rules]);
-  const model = useMemo(
-    () => (read.visits ? buildReviewModel(read.visits, range, rules, read.readAt ?? Date.now(), settings, read.uptime ?? []) : undefined),
-    // Only sessionGapMs and nightWindow affect derived analytics; openOn/displayName do not.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [read.visits, read.uptime, read.readAt, range, rules, settings.sessionGapMs, settings.nightWindow],
+  const anchorDate = route.date && route.date <= today ? route.date : today;
+
+  // Fetch up to 90 days ending at anchorDate (well inside MAX_QUERY_DAYS = 400).
+  const fetchRange = useMemo(
+    () => ({ fromDate: addDays(anchorDate, -89), toDate: anchorDate }),
+    [anchorDate],
   );
-  const evidence = useMemo(() => (model && route.drawer ? resolveEvidence(route.drawer, model) : undefined), [model, route.drawer]);
-  const [keysOpen, setKeysOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_KEY) === 'collapsed';
-    } catch {
-      return false;
+  const read = useVisits(fetchRange, false);
+
+  const allRuns = useMemo(
+    () => (read.visits ? buildRuns(read.visits, settings.sessionGapMs) : []),
+    [read.visits, settings.sessionGapMs],
+  );
+  const dayWeight = useMemo(
+    () => buildDayWeight(allRuns, anchorDate, settings.windDownMinutes),
+    [allRuns, anchorDate, settings.windDownMinutes],
+  );
+  const weekWeights = useMemo(
+    () => buildWeekWeights(allRuns, anchorDate, settings.windDownMinutes),
+    [allRuns, anchorDate, settings.windDownMinutes],
+  );
+  const daysRecorded = useMemo(() => (read.visits ? recordedDays(read.visits) : 0), [read.visits]);
+
+  const stepDay = (delta: -1 | 1) => {
+    const next = addDays(anchorDate, delta);
+    if (next > today) {
+      return;
     }
-  });
-  const toggleSidebar = () => setCollapsed((previous) => {
-    const next = !previous;
-    try {
-      localStorage.setItem(SIDEBAR_KEY, next ? 'collapsed' : 'open');
-    } catch {
-      // The choice still holds for this page.
-    }
-    return next;
-  });
-  const day = model && route.day ? model.days.find((row) => row.date === route.day) : undefined;
+    navigate({ ...route, date: next === today ? undefined : next });
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (event.key === '?') { setKeysOpen((open) => !open); return; }
-      if ((event.ctrlKey || event.metaKey) && (event.key === 'b' || event.key === 'B')) { event.preventDefault(); toggleSidebar(); return; }
-      if (event.key === 'Escape' && route.drawer) { navigate({ ...route, drawer: undefined }); return; }
-      if (event.key === '[' || event.key === ']') {
-        const days = RANGE_DAYS[route.rangeKind];
-        const toDate = route.to ?? today;
-        const next = addDays(toDate, event.key === ']' ? days : -days);
-        if (event.key === ']' && toDate >= today) return;
-        navigate({ ...route, from: undefined, to: next > today ? today : next, day: undefined, drawer: undefined });
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (event.key === '[') {
+        stepDay(-1);
+        return;
+      }
+      if (event.key === ']') {
+        stepDay(1);
         return;
       }
       const index = Number(event.key);
-      if (Number.isInteger(index) && index >= 1 && index <= PAGES.length && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        navigate({ ...route, page: PAGES[index - 1]!, platformPage: undefined, day: undefined, drawer: undefined });
+      if (Number.isInteger(index) && index >= 1 && index <= PAGES.length) {
+        navigate({ ...route, page: PAGES[index - 1]! });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [route, today]);
+  });
 
-  const title = route.platformPage ? copy.platforms[route.platformPage] : copy.app.nav[route.page];
-  const pageProps: PageProps | undefined = model ? {
-    model,
-    route,
-    today,
-    settings,
-    openDrawer: (key) => navigate({ ...route, drawer: key }),
-    openDay: (date) => navigate({ ...route, day: date, drawer: undefined }),
-  } : undefined;
+  const isDark = theme === 'dark' || (theme === 'system' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
 
   return (
-    <TooltipProvider>
-      <MotionProvider>
-        <div className="flex h-screen gap-2 overflow-hidden bg-background p-2 pl-0">
-          <Sidebar
-            route={route}
-            collapsed={collapsed}
-            name={settings.displayName}
-            onSettings={() => navigate({ ...route, page: 'settings', platformPage: undefined, day: undefined, drawer: undefined })}
-            onExport={() => {
-              void readAllVisits()
-                .then((visits) => downloadExport(buildVisitsExport(visits, Date.now(), localTimeZone()), exportFilename('visits', today)))
-                .catch((cause: unknown) => console.error('[DoomGauge] visit export failed', cause));
-            }}
-            onKeys={() => setKeysOpen(true)}
-          />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
-            <Topbar title={title} route={route} today={today} readAt={read.readAt} collapsed={collapsed} onToggleSidebar={toggleSidebar} onRoute={navigate} onKeys={() => setKeysOpen(true)} />
-            <ScrollArea className="flex-1">
-            <main className="flex min-h-full min-w-0 flex-col gap-7 px-6 py-5">
-              {read.status === 'loading' ? (
-                <div className="flex flex-col gap-7" role="status">
-                  <span className="sr-only">{copy.loading}</span>
-                  <div className="grid grid-cols-2 gap-6 md:grid-cols-3 xl:grid-cols-5">{[0, 1, 2, 3, 4].map((index) => <Skeleton key={index} className="h-28" />)}</div>
-                  <Skeleton className="h-72" />
-                </div>
-              ) : null}
-              {read.status === 'error' || read.status === 'stale' ? <Notice kind="error" detail={read.error} onRetry={read.retry} /> : null}
-              {pageProps && model ? (
-                day ? <DayView day={day} repeatIds={model.repeats.ids} onBack={() => navigate({ ...route, day: undefined })} /> : (
-                  <>
-                    {model.visits.length === 0 && route.page !== 'settings' ? <Notice kind="empty" title={copy.app.empty} /> : null}
-                    {route.page === 'overview' ? <OverviewPage {...pageProps} /> : null}
-                    {route.page === 'time' ? <TimePage {...pageProps} /> : null}
-                    {route.page === 'runs' ? <RunsPage {...pageProps} /> : null}
-                    {route.page === 'nights' ? <NightsPage {...pageProps} /> : null}
-                    {route.page === 'viewing' ? <ViewingPage {...pageProps} /> : null}
-                    {route.page === 'records' ? <Block title={copy.app.blocks.records}><Records visits={model.visits} repeatIds={model.repeats.ids} onVisit={(id) => pageProps.openDrawer(`visit:${id}`)} /></Block> : null}
-                    {route.page === 'trends' ? <TrendsPage {...pageProps} /> : null}
-                    {route.page === 'settings' ? <SettingsPage {...pageProps} onSettings={updateSettings} /> : null}
-                  </>
-                )
-              ) : null}
-              <footer className="mt-auto flex flex-wrap gap-x-5 gap-y-1 border-t pt-4 text-xs text-muted-foreground">
-                {model ? <span>{copy.review.footer.visits(model.visits.length)} · {copy.review.footer.interrupted(model.interrupted)} · {copy.app.sessionGap(copy.app.settings.gaps[settings.sessionGapMs] ?? '')} · {copy.app.settings.windows[settings.nightWindow]}</span> : null}
-                {model && activeRuleCount(route.rules) > 0 ? <span>{copy.review.filtersActive(activeRuleCount(route.rules))}</span> : null}
-                <span className="ml-auto">{copy.review.footer.local}</span>
-              </footer>
-            </main>
-            </ScrollArea>
-          </div>
+    <MotionProvider>
+      <div className="min-h-screen bg-background text-foreground">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col px-6 pb-16 sm:px-8">
+          <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-7">
+            <a href={buildHash({ page: 'today', rangeKind: '7d' })} className="justify-self-start text-[15px] font-semibold tracking-tight text-foreground no-underline">
+              DoomGauge
+            </a>
+
+            <nav className="flex items-center gap-7" aria-label={copy.pageGroup}>
+              {PAGES.map((page) => {
+                const active = route.page === page;
+                return (
+                  <a
+                    key={page}
+                    href={buildHash({ ...route, page })}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'border-b-2 py-1 text-sm no-underline transition-colors duration-150 motion-reduce:transition-none',
+                      active ? 'border-foreground font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {NAV_LABELS[page]}
+                  </a>
+                );
+              })}
+            </nav>
+
+            <div className="flex items-center justify-self-end gap-5 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-2 font-mono">
+                <button type="button" onClick={() => stepDay(-1)} aria-label={copy.previous} className="cursor-pointer px-1 hover:text-foreground">‹</button>
+                <span className="min-w-[82px] text-center text-foreground">{formatDayShort(anchorDate)}</span>
+                <button type="button" onClick={() => stepDay(1)} disabled={anchorDate >= today} aria-label={copy.next} className="cursor-pointer px-1 hover:text-foreground disabled:opacity-30">›</button>
+              </span>
+              <button type="button" onClick={toggleTheme} className="cursor-pointer transition-colors hover:text-foreground motion-reduce:transition-none">
+                {isDark ? 'Light' : 'Dark'}
+              </button>
+            </div>
+          </header>
+
+          <main className="pt-4">
+            {read.status === 'loading' ? (
+              <div className="flex flex-col gap-6 py-4" role="status">
+                <span className="sr-only">{copy.loading}</span>
+                <div className="h-16 w-48 bg-accent/60" />
+                <div className="h-32 w-full bg-accent/50" />
+              </div>
+            ) : null}
+
+            {read.status === 'error' || read.status === 'stale' ? (
+              <Notice kind="error" detail={read.error} onRetry={read.retry} />
+            ) : null}
+
+            {read.visits ? (
+              <>
+                {route.page === 'today' ? (
+                  <TodayPage
+                    day={dayWeight}
+                    week={weekWeights}
+                    windDownMinutes={settings.windDownMinutes}
+                    onSelectDate={(date) => navigate({ ...route, date: date === today ? undefined : date })}
+                    onOpenSittings={() => navigate({ ...route, page: 'sittings' })}
+                  />
+                ) : null}
+                {route.page === 'sittings' ? (
+                  <SittingsPage
+                    allRuns={allRuns}
+                    anchorDate={anchorDate}
+                    rangeKind={route.rangeKind}
+                    platform={route.platform}
+                    windDownMinutes={settings.windDownMinutes}
+                    onRangeKind={(rangeKind) => navigate({ ...route, rangeKind })}
+                    onPlatform={(platform) => navigate({ ...route, platform })}
+                  />
+                ) : null}
+                {route.page === 'trends' ? (
+                  <TrendsPage
+                    visits={read.visits}
+                    anchorDate={anchorDate}
+                    sessionGapMs={settings.sessionGapMs}
+                    windDownMinutes={settings.windDownMinutes}
+                  />
+                ) : null}
+                {route.page === 'settings' ? (
+                  <SettingsPage
+                    settings={settings}
+                    mirror={mirror.config}
+                    visitCount={read.visits.length}
+                    recordedDays={daysRecorded}
+                    today={today}
+                    onSettings={updateSettings}
+                    onMirror={mirror.update}
+                  />
+                ) : null}
+              </>
+            ) : null}
+          </main>
         </div>
-        <Drawer evidence={evidence} onClose={() => navigate({ ...route, drawer: undefined })} onDay={(date) => navigate({ ...route, day: date, drawer: undefined })} onVisit={(id) => navigate({ ...route, drawer: `visit:${id}` })} />
-        <Dialog open={keysOpen} onOpenChange={setKeysOpen}>
-          <DialogContent className="left-1/2 top-1/3 w-[360px] -translate-x-1/2" title={copy.app.keysTitle} closeLabel={copy.popup.dialogs.close}>
-            <div className="flex flex-col gap-1.5 font-mono text-sm">{copy.app.keysList.map(([a, b, what]) => <span key={what}><span>{a}{b ? ` ${b}` : ''}</span> <span className="text-muted-foreground">{what}</span></span>)}</div>
-          </DialogContent>
-        </Dialog>
-      </MotionProvider>
-    </TooltipProvider>
+      </div>
+    </MotionProvider>
   );
 }
