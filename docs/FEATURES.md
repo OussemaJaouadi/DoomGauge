@@ -1,24 +1,22 @@
 # Features
 
-| Area | Implemented | Pending |
+| Area | In v2 | Out, not planned |
 | --- | --- | --- |
-| Collection | Three platforms; focused playback; viewing visits | Real-feed acceptance |
-| Reliability | Checkpoints, deduplication, interrupted recovery | Forced-close acceptance; backup/restore |
-| Popup | Today, Signals, Hourly; platform detail | Real-history visual acceptance |
-| Telemetry | Platform pages; Time windows, Trends, Sessions, Viewing, Records | Live insight acceptance |
-| Evidence | Calendar, selected-day timeline, paginated records; known repeat visits | — |
-| Settings | Saved System / Light / Dark | Stop-loss enforcement; editor is a mock |
-| Development | Env-selected fixtures and state previews | — |
-| Export | Selected-scope rollups as JSON | All-history export |
+| Collection | Dedicated reel viewers on three platforms; focused playback only; one clock domain | Feeds, messages, previews |
+| Reliability | Revisioned snapshots, per-visit retry, tab-close recovery, stale sweep, raw visits kept forever | Backup and restore |
+| Popup, 540 × 580 | Today: active time and reels lead, then sessions, gap, pace, night share, endings, offline window; each opens a dialog with the records; baseline is the owner's last 28 days | Scores, streaks, limits, goals, badges |
+| App | One page, sidebar: Overview, Time (calendar, strips with the previous range, by-day, weekdays), Sessions (timeline, inside, begin and end, returns at 5 / 15 / 30 with coverage), Nights (sleep edge, night share, drift, evening slots), Viewing (facts and distributions), Records (filter, sort, paginate), Trends, one page per platform, Settings. URL holds the view; keys; evidence drawer behind every number | Intent, mood, content |
+| Measurement | Sessions by a configurable gap; night window setting; own baselines with percentiles; uptime coverage; collector facts: passes, back, entry route, end cause, playback rate, muted time | Clinical scores |
+| Export | Rollups for the selected range; every raw visit, for analysis in any tool | Cloud sync |
+| Theme | System / Light / Dark, applied before first paint | — |
+| Development | `fixtures` build with generated data, separate output folder | Dev previews inside the live build |
 
 ```mermaid
 flowchart LR
-  Observe["v1: observe"] --> Validate["Validate real patterns"]
-  Validate --> Limits["Future: reel and time stop loss"]
-  Validate --> Context["Future: tab switches and platform mechanics"]
-  Context --> AI["Future: optional AI analysis"]
+  Observe["v2: observe"] --> Live["Live verification"]
+  Live --> Later["Later, if wanted: limits, richer insight"]
 ```
 
-- No cloud, blocking or clinical scores in v1.
+- No cloud, blocking or clinical scores. Facts only.
 
-[Requirements](../.spec/doom-gauge-v1/spec.md) · [Remaining work](../.spec/doom-gauge-v1/tasks.md)
+[Requirements](../.spec/doom-gauge-v2/spec.md) · [Status](../.spec/doom-gauge-v2/tasks.md)

@@ -1,77 +1,52 @@
-# Engineering Standards (Code Quality, Architecture & Hygiene)
+# Engineering standards
 
-> **Core Axiom**: Code must be HUMAN-READABLE first. Clear import trees, explicit types, and single-source-of-truth architectures enable both humans and AI agents to track codebases effortlessly without cognitive drift.
+> A human reads this code first. Flat structure, plain names, one way to do each thing.
 
----
+## 1. Layout
 
-## 1. Import Tree Standard
+| Folder | Holds | Never holds |
+| --- | --- | --- |
+| `src/shared` | Shapes and rules that cross a process boundary: `Visit`, `DayRollup`, messages, platforms, local time | UI or DOM code |
+| `src/collector` | Content-script code: detector, visit timer, outbox, collector loop | Storage |
+| `src/background` | Service-worker code: database, save, rollups, maintenance, reads, message handling | DOM code |
+| `src/ui` | React components, hook, formatters, copy, theme, export, styles | Direct IndexedDB or `chrome.tabs` beyond opening the history page |
+| `src/entrypoints` | WXT wiring only | Logic |
 
-Every TypeScript / TSX file must group and annotate imports using explicit section headers. Never dump loose, unorganized imports at the top of a file.
+- Name a file by what it does (`saveVisit.ts`, `visitTimer.ts`), not by a pattern (`service.ts`, `client.ts`).
+- One responsibility per file, about 200 lines or fewer; no file under 20 lines except entrypoints.
+- Types sit with the code that owns them. Only boundary shapes go in `src/shared`.
+- Constants sit next to their single user. A constant that defines a contract sits in the shared file owning that contract.
 
-### Canonical Section Order:
-```tsx
-// React & 3rd-party
-import React, { useState, useEffect, type CSSProperties } from 'react';
-import { Clock, Zap } from 'lucide-react';
-import { ComposedChart, Bar, ResponsiveContainer } from 'recharts';
+## 2. One shape per concept
 
-// Types & Models
-import type { Platform, PlatformStats } from '../../types/models';
-import type { TemporalInsights, ViewingDistribution } from '../../types/popup';
+- A viewed reel is a `Visit`; the background wraps it as `StoredVisit`; the UI reads `DayRollup`. No parallel "preview", "mock" or "indexed" variants.
+- Every message payload is copied field by field through `parseVisit` or `parseQueryRequest`. Unknown fields never reach storage.
+- The measurement invariant is exact: `activeMs === Σ(span.to − span.from)`, integers only, one clock domain.
 
-// UI Components
-import { Hint } from '../ui/Hint';
-import { StateRegion } from '../ui/StateRegion';
+## 3. UI
 
-// Tokens & Meta
-import { chartTokens } from '../tokens';
-import { platformMeta } from '../platformMeta';
+- Strings only in `src/ui/copy.ts`. Formatting only in `src/ui/format.ts`. Colours, sizes, spacing and radii only in `src/ui/styles/tokens.css`; `src/ui/styles/app.css` maps them into Tailwind and holds nothing else.
+- Styling is Tailwind utilities written in the component. No component stylesheets, no inline `style` except computed positions and sizes.
+- Primitives live in `src/ui/components/` as shadcn sources on Radix: button, dialog, tooltip, toggle group, table. Add one only when a page needs it; never install a component library.
+- Glyphs and charts are hand-written SVG or positioned HTML that scale with their container. No chart library.
+- Every control shows hover, press and focus; transitions are 100–300 ms and off under `prefers-reduced-motion`. Nothing animates without a user action or a data change.
+- Real controls: `<button>`, `<a href>`, Radix toggle groups for segmented choices, `role="img"` with a label on every chart.
+- Fixtures are reached only through the `#activity` alias. Live code never imports them. Fixture data must look like a real week: bursts, skips, loops, hops, rebounds, nights.
 
-// Utilities & Helpers
-import { formatTime } from '../../utils/time';
-import { avgFlickSec } from '../../utils/metrics';
+## 4. Readability
 
-// Styles
-import './ComponentName.css';
-```
+1. Brace every `if`, `else`, `for`, `while`.
+2. One operation per line; name multi-clause conditions.
+3. `import type` for types. Imports ordered: libraries, then project files; no section-header comments.
+4. Comments explain why, at the top of a file or above a rule that is not obvious. No narration.
 
-### Import Rules:
-1. **Type Imports**: Always use `import type { ... }` for pure types to ensure clean bundle tree-shaking and immediate visual clarity.
-2. **Predictable Order**: `React & 3rd-party` → `Types & Models` → `UI Components` → `Tokens & Meta` → `Utilities & Helpers` → `Styles`.
-3. **No Mixed Sections**: Do not place UI components under `// Styles & Tokens` or helpers under `// Types`.
-4. **Omission**: Omit a section comment only if the file contains zero imports from that category.
+## 5. Tests
 
----
+- Colocated `*.test.ts`, run with `bun test` from `src/`.
+- Behaviour over implementation: fake clocks, fake DOM, fake-indexeddb, scripted background replies.
+- Regression cases that must never be removed: fractional monotonic clock in `visitTimer.test.ts`; permanent-rejection isolation in `outbox.test.ts`; rollups equal a rebuild in `saveVisit.test.ts`.
 
-## 2. Single Source of Truth (SSOT) & DRY
+## 6. Done means
 
-If a type, interface, constant, spec, or calculation is used in more than one place, it **must be defined once** in its canonical home.
-
-| Artifact | Canonical Location | Rule |
-| :--- | :--- | :--- |
-| **Domain Types & Interfaces** | `src/types/` | Never define domain types inside `utils/` or infer them ad-hoc via `ReturnType<typeof ...>`. |
-| **Engine & Tracking Constants** | `src/config/` | Sample intervals, tolerance windows, gap thresholds (`SESSION_BREAK_MS`) belong in `src/config/`. |
-| **Data Buckets & Intervals** | `src/types/telemetry.ts` | Bucket specs (`DURATION_BUCKETS`, `SESSION_BUCKETS`) are canonical contracts defined once. |
-| **Visual & Chart Tokens** | `src/components/tokens.ts` | Colors, radii, typography tokens. |
-| **Functional Helpers** | `src/utils/` | Reusable, pure functional helpers only. |
-
-- **Zero Duplication**: Never copy-paste bucket configurations or magic numbers across multiple files. Derive UI and analytics dynamically from the canonical specs.
-
----
-
-## 3. Human-First Interface Contracts & Telemetry Labels
-
-- **No Mathematical Clutter in UI**: Never expose internal mathematical half-open interval notations (such as `3–<10s`, `10–<30s`, `1–<3m`, or `≥20m`) to the UI or public contracts.
-- **Human Telemetry Ranges**:
-  - Duration intervals: `<3s`, `3–10s`, `10–30s`, `30–60s`, `>60s` (or `60s+`).
-  - Session intervals: `<1m`, `1–3m`, `3–5m`, `5–10m`, `10–20m`, `>20m` (or `20m+`).
-- **Telemetry Tone**: Objective, scientific, non-judgmental instrument tone. High data-ink ratio.
-
----
-
-## 4. Code Readability & Control Flow
-
-1. **Braced Control Flow**: Always brace `if`, `else`, `for`, `while` blocks. No inline single-line statements that obscure branching logic.
-2. **One Operation Per Line**: Break chained operations into readable, debuggable steps.
-3. **Name Complex Conditions**: Extract multi-clause conditionals into descriptive boolean constants (`const isWithinBreakThreshold = ...;`).
-4. **Explicit Domain Types**: Write out intentional interfaces for dashboard models and contract payloads rather than relying on loose type inference.
+- `bun run test`, `bun run typecheck`, `bun run build` and `bun run build:fixtures` pass.
+- The owner has checked it in Chrome. Then, and only then, a commit.

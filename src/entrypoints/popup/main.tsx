@@ -1,19 +1,9 @@
-// React & 3rd-party
-import React from 'react';
-import ReactDOM from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 
-// UI Components
-import App from './App';
-import { StatePreviewProvider } from '../../components/ui/StatePreview';
+import '../../ui/styles/app.css';
+import { PopupApp } from '../../ui/PopupApp';
+import { applyTheme, readTheme } from '../../ui/theme';
 
-// Utilities & Helpers
-import { initializeTheme } from '../../theme/client';
-
-
-void initializeTheme();
-
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <StatePreviewProvider><App /></StatePreviewProvider>
-  </React.StrictMode>
-);
+// Theme first, so the first paint already has the right colours.
+applyTheme(readTheme());
+createRoot(document.getElementById('root')!).render(<PopupApp />);

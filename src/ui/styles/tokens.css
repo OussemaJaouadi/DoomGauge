@@ -1,0 +1,127 @@
+/* DoomGauge design tokens. The only place colours, type sizes, spacing and radii are defined.
+   Direction-specific choices (display face, popup size) are filled in once a mockup is approved. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Platform hues double as the visual map; each pair keeps ≥ 4.5:1 against its theme's surfaces. */
+  --platform-youtube: #c8262e;
+  --platform-instagram: #7b2fd0;
+  --platform-facebook: #1a5fcf;
+
+  --bg: #f4f5f3;
+  --surface: #ffffff;
+  --raised: #e6e9e4;
+  --border: #d8dce0;
+  --text: #171c22;
+  --text-muted: #5b6672;
+  --text-disabled: #a2abb4;
+  --accent: #2f56c9;
+  --accent-strong: #1e3fa3;
+  --danger: #c8262e;
+
+  /* Concept hues: runs and the night window. Grouping, never grading. */
+  --run: #0f8b80;
+  --night: #b5690b;
+  --night-tint: rgba(181, 105, 11, 0.08);
+
+  /* Ink levels for density cells, strongest first. */
+  --ink-1: #171c22;
+  --ink-2: #2e363f;
+  --ink-3: #434c56;
+  --ink-4: #5b6672;
+  --ink-5: #9aa3ad;
+  --ink-6: #b4bbc2;
+  --ink-7: #c3c9cf;
+
+  --font-text: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-numbers: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-display: var(--font-text); /* set by the approved direction */
+
+  --size-1: 12px;
+  --size-2: 14px;
+  --size-3: 15px;
+  --size-4: 17px;
+  --size-5: 20px;
+  --size-6: 24px;
+  --size-7: 32px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 28px;
+
+  --radius-1: 2px;
+  --radius-2: 6px;
+
+  --control-height: 32px;
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --platform-youtube: #f0565c;
+    --platform-instagram: #c084fc;
+    --platform-facebook: #5ea0f8;
+
+    --bg: #0f1216;
+    --surface: #171c22;
+    --raised: #1f262e;
+    --border: #2b333d;
+    --text: #e8ebee;
+    --text-muted: #8b96a3;
+    --text-disabled: #5b6672;
+    --accent: #6f8fe6;
+    --accent-strong: #8fa8f0;
+    --danger: #e5484d;
+    --run: #3fc9bc;
+    --night: #e8a33d;
+    --night-tint: rgba(232, 163, 61, 0.07);
+
+    --ink-1: #e8ebee;
+    --ink-2: #cdd3d9;
+    --ink-3: #b9c0c7;
+    --ink-4: #8b96a3;
+    --ink-5: #5f6974;
+    --ink-6: #4a535d;
+    --ink-7: #3b434c;
+  }
+}
+
+:root[data-theme='dark'] {
+  --platform-youtube: #f0565c;
+  --platform-instagram: #c084fc;
+  --platform-facebook: #5ea0f8;
+
+  --bg: #0f1216;
+  --surface: #171c22;
+  --raised: #1f262e;
+  --border: #2b333d;
+  --text: #e8ebee;
+  --text-muted: #8b96a3;
+  --text-disabled: #5b6672;
+  --accent: #6f8fe6;
+  --accent-strong: #8fa8f0;
+  --danger: #e5484d;
+  --run: #3fc9bc;
+  --night: #e8a33d;
+  --night-tint: rgba(232, 163, 61, 0.07);
+
+  --ink-1: #e8ebee;
+  --ink-2: #cdd3d9;
+  --ink-3: #b9c0c7;
+  --ink-4: #8b96a3;
+  --ink-5: #5f6974;
+  --ink-6: #4a535d;
+  --ink-7: #3b434c;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

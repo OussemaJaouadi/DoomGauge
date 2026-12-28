@@ -1,12 +1,15 @@
 {
   "extends": "./.wxt/tsconfig.json",
   "compilerOptions": {
-    "types": ["chrome"],
-    "jsx": "react-jsx"
+    "types": ["chrome", "bun"],
+    "jsx": "react-jsx",
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
   },
   "exclude": [
     "script",
     "node_modules",
-    ".output"
+    ".output",
+    ".output-fixtures"
   ]
 }

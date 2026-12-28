@@ -2,12 +2,13 @@
 
 ## Scope
 DoomGauge is a **local-first** extension: it stores all data in your browser
-(IndexedDB) and transmits nothing to any server. There is no backend in v1.
+(IndexedDB) and transmits nothing to any server. There is no backend. Permissions are `alarms` and the three supported hosts.
 
 ## Supported Versions
 | Version | Supported |
 | ------- | --------- |
-| v1.x    | yes       |
+| v2.x    | yes       |
+| v1.x    | no        |
 
 ## Reporting a Vulnerability
 If you discover a vulnerability (e.g. unintended data exposure, injection in
