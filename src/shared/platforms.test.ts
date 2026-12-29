@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { platformForUrl, platformOrigin, reelIdFromUrl } from './platforms';
+import { platformForUrl, reelIdFromUrl } from './platforms';
 
 describe('platformForUrl', () => {
   test('maps the three www hosts over https only', () => {
@@ -13,10 +13,6 @@ describe('platformForUrl', () => {
     expect(platformForUrl('https://www.youtube.com.evil.test/shorts/abc')).toBeUndefined();
     expect(platformForUrl('not a url')).toBeUndefined();
     expect(platformForUrl(undefined)).toBeUndefined();
-  });
-
-  test('origins match hosts', () => {
-    expect(platformOrigin('instagram')).toBe('https://www.instagram.com');
   });
 });
 

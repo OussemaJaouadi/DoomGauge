@@ -4,8 +4,15 @@
 // platform hops, the odd rebound. Rollups are derived from those visits so every page agrees.
 
 import { addDays, dayCount, localDateKey, localMidnight, splitByLocalHour, type DateRange } from '../shared/time';
-import { MAX_QUERY_DAYS, type ActivitySource, type UptimeWindow } from '../shared/messages';
-import { DEFAULT_MIRROR_CONFIG, type MirrorConfig } from '../shared/mirror';
+import {
+  MAX_QUERY_DAYS,
+  type ActivitySource,
+  type ImportSummary,
+  type StoreStats,
+  type UptimeWindow,
+} from '../shared/messages';
+import { DEFAULT_MIRROR_CONFIG, type DayMarker, type DayMarkers, type MirrorConfig } from '../shared/mirror';
+import { parseArchivedVisit } from '../shared/parseVisit';
 import { PLATFORMS, emptyRollup, isQuickSkip, type ActivityData, type DayRollup, type Platform, type Visit } from '../shared/visit';
 
 const HISTORY_DAYS = 60;
@@ -68,6 +75,8 @@ function makeVisit(random: () => number, startedAt: number, platform: Platform):
   if (passes > 0.55) visit.passes = passes > 0.9 ? 3 + Math.floor(random() * 4) : 1 + Math.floor(random() * 2);
   if (random() < 0.05) visit.back = true;
   if (random() < 0.3) visit.mutedMs = Math.round(activeMs * (0.6 + random() * 0.4));
+  if (activeMs > videoMs) visit.loops = 1 + Math.floor(random() * 2);
+  if (random() < 0.08) visit.seeks = 1 + Math.floor(random() * 2);
   if (visit.status === 'completed') {
     const cause = random();
     visit.endCause = cause < 0.75 ? 'next' : cause < 0.9 ? 'ended' : cause < 0.95 ? 'closed' : 'left';
@@ -89,6 +98,10 @@ function makeRun(random: () => number, start: number, count: number): Visit[] {
     if (index === 0) {
       const entry = random();
       visit.entry = entry < 0.7 ? 'feed' : entry < 0.9 ? 'link' : 'external';
+      if (random() < 0.45) visit.switchBurst = 2 + Math.floor(random() * 11);
+    }
+    if (index === count - 1 && random() < 0.55) {
+      visit.returnedSameTab = true;
     }
     visits.push(visit);
     cursor += visit.endedOffset + Math.round((1 + random() * 3) * 1000);
@@ -236,6 +249,18 @@ export async function readUptime(range: DateRange): Promise<UptimeWindow[]> {
 }
 
 let fixtureMirror: MirrorConfig = { ...DEFAULT_MIRROR_CONFIG };
+let fixtureMarkers: DayMarkers | undefined;
+let fixtureLastExportedAt: number | undefined;
+const fixtureDeleted = new Set<string>();
+const fixtureImported: Visit[] = [];
+
+function activeVisits(now: number): Visit[] {
+  const base = generated(now).visits.filter((v) => !fixtureDeleted.has(v.id));
+  if (fixtureImported.length === 0) return base;
+  const byId = new Map(base.map((v) => [v.id, v]));
+  for (const v of fixtureImported) byId.set(v.id, v);
+  return [...byId.values()].sort((a, b) => a.startedAt - b.startedAt);
+}
 
 export async function readMirror(): Promise<MirrorConfig> {
   return { ...fixtureMirror };
@@ -246,9 +271,83 @@ export async function saveMirror(config: MirrorConfig): Promise<MirrorConfig> {
   return { ...fixtureMirror };
 }
 
+export async function readMarkers(): Promise<DayMarkers> {
+  if (!fixtureMarkers) {
+    const today = localDateKey(Date.now());
+    fixtureMarkers = { [addDays(today, -2)]: 'headache', [addDays(today, -5)]: 'low-energy' };
+  }
+  return { ...fixtureMarkers };
+}
+
+export async function saveMarker(date: string, marker: DayMarker | null): Promise<DayMarkers> {
+  const current = await readMarkers();
+  if (marker === null) delete current[date];
+  else current[date] = marker;
+  fixtureMarkers = current;
+  return { ...fixtureMarkers };
+}
+
+export async function importVisits(raw: unknown[]): Promise<ImportSummary> {
+  const now = Date.now();
+  let added = 0;
+  let skipped = 0;
+  for (const item of raw) {
+    const parsed = parseArchivedVisit(item, now);
+    if (parsed) {
+      fixtureImported.push(parsed);
+      added += 1;
+    } else {
+      skipped += 1;
+    }
+  }
+  return { added, updated: 0, skipped };
+}
+
+export async function deleteVisits(ids: string[]): Promise<number> {
+  let deleted = 0;
+  for (const id of ids) {
+    if (!fixtureDeleted.has(id)) {
+      fixtureDeleted.add(id);
+      deleted += 1;
+    }
+  }
+  return deleted;
+}
+
+export async function readStoreStats(): Promise<StoreStats> {
+  const visits = activeVisits(Date.now());
+  const dates = [...new Set(visits.map((v) => localDateKey(v.startedAt)))].sort();
+  return {
+    totalVisits: visits.length,
+    recordedDays: dates.length,
+    oldestDate: dates[0],
+    newestDate: dates[dates.length - 1],
+    lastExportedAt: fixtureLastExportedAt,
+  };
+}
+
+export async function markExported(): Promise<StoreStats> {
+  fixtureLastExportedAt = Date.now();
+  return readStoreStats();
+}
+
 /** Fixtures never change; the listener is accepted so both sources share one signature. */
 export function onActivityChanged(_listener: (dates: string[]) => void): () => void {
   return () => undefined;
 }
 
-void ({ readActivity, readAllVisits, readVisits, readUptime, readMirror, saveMirror, onActivityChanged } satisfies ActivitySource);
+void ({
+  readActivity,
+  readAllVisits,
+  readVisits,
+  readUptime,
+  readMirror,
+  saveMirror,
+  readMarkers,
+  saveMarker,
+  importVisits,
+  deleteVisits,
+  readStoreStats,
+  markExported,
+  onActivityChanged,
+} satisfies ActivitySource);

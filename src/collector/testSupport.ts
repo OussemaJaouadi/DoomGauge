@@ -95,6 +95,7 @@ export class FakeVideo extends FakeElement {
   /** Simulates playback whose media clock has stopped advancing. */
   frozen = false;
   muted = false;
+  volume = 1;
   playbackRate = 1;
 
   constructor() {
@@ -192,6 +193,8 @@ export interface Harness {
   document: FakeDocument;
   window: FakeWindow;
   sent: Sent[];
+  /** Emit a live `mirror:changed` push from background to the collector. */
+  pushMirror: (config: import('../shared/mirror').MirrorConfig) => void;
   /** Script the background reply. Defaults to acknowledging everything as focused. */
   reply: (message: Request) => Response | Promise<Response>;
   /** Moves the clocks forward, firing timers in order and advancing playing videos. */
@@ -211,12 +214,14 @@ export function createHarness(): Harness {
   const document = new FakeDocument();
   const window = new FakeWindow();
   const sent: Sent[] = [];
+  const mirrorListeners = new Set<(config: import('../shared/mirror').MirrorConfig) => void>();
 
   const harness: Harness = {
     env: undefined as unknown as CollectorEnvironment,
     document,
     window,
     sent,
+    pushMirror: (config) => { for (const fn of mirrorListeners) fn(config); },
     reply: (message) => {
       if (message.type === 'visit:save') {
         return { ok: true, focused: true, revision: message.visit.revision };
@@ -300,6 +305,10 @@ export function createHarness(): Harness {
     MutationObserver: NoopObserver as unknown as typeof MutationObserver,
     IntersectionObserver: NoopObserver as unknown as typeof IntersectionObserver,
     isVideo: (node): node is HTMLVideoElement => node instanceof FakeVideo,
+    onMirrorChanged: (listener) => {
+      mirrorListeners.add(listener);
+      return () => { mirrorListeners.delete(listener); };
+    },
   };
   return harness;
 }

@@ -224,10 +224,8 @@ describe('module boundaries', () => {
     expect(banned).toEqual([]);
 
     const grandfathered = new Set([
-      'src/ui/copy.ts',
       'src/collector/collector.ts',
       'src/ui/app/charts.tsx',
-      'src/ui/analysis/weeks.ts',
       'src/ui/activitySource.fixtures.ts',
       'src/background/handleMessage.ts',
     ]);

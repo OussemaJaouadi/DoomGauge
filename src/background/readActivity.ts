@@ -49,6 +49,18 @@ function publicVisit(stored: StoredVisit): Visit {
   if (stored.mutedMs !== undefined) {
     visit.mutedMs = stored.mutedMs;
   }
+  if (stored.loops !== undefined) {
+    visit.loops = stored.loops;
+  }
+  if (stored.seeks !== undefined) {
+    visit.seeks = stored.seeks;
+  }
+  if (stored.switchBurst !== undefined) {
+    visit.switchBurst = stored.switchBurst;
+  }
+  if (stored.returnedSameTab !== undefined) {
+    visit.returnedSameTab = stored.returnedSameTab;
+  }
   return visit;
 }
 

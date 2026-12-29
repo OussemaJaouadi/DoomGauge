@@ -1,28 +1,12 @@
-// Weight Canvas domain metrics: breaks vs. deep pulls (>=15m), watched vs. skipped (<10s),
-// 15m bounce-backs, and wind-down spillover past the user's personal cutoff.
+// Weight Canvas v3 day & week rollups over SittingWeight: breaks vs. deep pulls, stutter
+// rebounds (<=5m / <=15m), recovery stretch, and O(n) date grouping.
 
-import { addDays, localMidnight } from '../../shared/time';
-import { REBOUND_MS, runsOnDate, type Run } from './runs';
+import { DEEP_PULL_MS, minutesPastWindDown } from '../../shared/mirror';
+import { addDays } from '../../shared/time';
+import { REBOUND_MS, type Run } from './runs';
+import { measureSitting, type SittingWeight } from './sittingWeight';
 
-/** Continuous sitting length that marks a deep pull rather than a short break. */
-export const DEEP_PULL_MS = 15 * 60_000;
-/** Reel playback shorter than this counts as skipped / hunting rather than watched. */
-export const HUNT_SKIP_MS = 10_000;
-const EARLY_MORNING_CUTOFF_MIN = 5 * 60;
-
-export interface SittingWeight {
-  run: Run;
-  isDeepPull: boolean;
-  watchedCount: number;
-  skippedCount: number;
-  watchedMs: number;
-  skippedMs: number;
-  /** Active ms occurring past the wind-down cutoff (or early morning before 05:00). */
-  pastWindDownMs: number;
-  pastWindDown: boolean;
-  /** Fraction (0..1) inside the sitting where wind-down began; undefined if wholly before or after. */
-  windDownCutFraction?: number;
-}
+export const STUTTER_TIGHT_MS = 5 * 60_000;
 
 export interface DayWeight {
   date: string;
@@ -32,113 +16,95 @@ export interface DayWeight {
   breaksMs: number;
   pullsCount: number;
   pullsMs: number;
-  /** Share of totalMs spent inside deep pulls (>=15m), 0..1. */
   pullShare: number;
   watchedCount: number;
-  skippedCount: number;
-  /** Share of visits skipped under 10s, 0..1. */
-  skipShare: number;
+  fastSkips: number;
+  fullCount: number;
+  loopCount: number;
+  fastSkipShare: number;
+  longestBlur: number;
+  passesTotal: number;
+  hopsTotal: number;
+  mutedShare: number;
+  returns5: number;
   returns15: number;
+  closedRebounds: number;
+  longestGapMs: number;
   lastReelEnd?: number;
   pastWindDownMs: number;
   longestPull?: SittingWeight;
 }
 
-function overlapMs(start: number, end: number, winStart: number, winEnd: number): number {
-  const from = Math.max(start, winStart);
-  const to = Math.min(end, winEnd);
-  return to > from ? to - from : 0;
+/** O(n) grouping of runs by local start date so multi-day pages never scan linearly per date. */
+export function groupRunsByDate(runs: Run[]): Map<string, Run[]> {
+  const byDate = new Map<string, Run[]>();
+  for (const run of runs) {
+    const list = byDate.get(run.date);
+    if (list) list.push(run);
+    else byDate.set(run.date, [run]);
+  }
+  return byDate;
 }
 
-function measureSitting(run: Run, windDownMinutes: number): SittingWeight {
-  const midnight = localMidnight(run.date).getTime();
-  const earlyEnd = midnight + EARLY_MORNING_CUTOFF_MIN * 60_000;
-  const lateStart = midnight + windDownMinutes * 60_000;
-  const nextEarlyEnd = midnight + (24 * 60 + EARLY_MORNING_CUTOFF_MIN) * 60_000;
-
-  let watchedCount = 0;
-  let skippedCount = 0;
-  let watchedMs = 0;
-  let skippedMs = 0;
-  let pastWindDownMs = 0;
-
-  for (const visit of run.visits) {
-    if (visit.activeMs < HUNT_SKIP_MS) {
-      skippedCount += 1;
-      skippedMs += visit.activeMs;
-    } else {
-      watchedCount += 1;
-      watchedMs += visit.activeMs;
-    }
-    for (const span of visit.spans) {
-      const from = visit.startedAt + span.from;
-      const to = visit.startedAt + span.to;
-      pastWindDownMs += overlapMs(from, to, midnight, earlyEnd);
-      pastWindDownMs += overlapMs(from, to, lateStart, nextEarlyEnd);
-    }
-  }
-
-  let windDownCutFraction: number | undefined;
-  if (run.start < lateStart && run.end > lateStart && run.wallMs > 0) {
-    windDownCutFraction = (lateStart - run.start) / run.wallMs;
-  }
-
-  const result: SittingWeight = {
-    run,
-    isDeepPull: run.activeMs >= DEEP_PULL_MS,
-    watchedCount,
-    skippedCount,
-    watchedMs,
-    skippedMs,
-    pastWindDownMs,
-    pastWindDown: pastWindDownMs > 0,
-  };
-  if (windDownCutFraction !== undefined) {
-    result.windDownCutFraction = windDownCutFraction;
-  }
-  return result;
-}
-
-export function buildDayWeight(allRuns: Run[], date: string, windDownMinutes: number): DayWeight {
-  const dayRuns = runsOnDate(allRuns, date);
-  const sittings = dayRuns.map((run) => measureSitting(run, windDownMinutes));
+export function buildDayWeight(
+  runsOrMap: Run[] | Map<string, Run[]>,
+  date: string,
+  windDownMinutes: number,
+  pullThresholdMs = DEEP_PULL_MS,
+): DayWeight {
+  const dayRuns = runsOrMap instanceof Map ? (runsOrMap.get(date) ?? []) : runsOrMap.filter((r) => r.date === date);
+  const sittings = dayRuns.map((run) => measureSitting(run, windDownMinutes, pullThresholdMs));
   let totalMs = 0;
   let breaksCount = 0;
   let breaksMs = 0;
   let pullsCount = 0;
   let pullsMs = 0;
   let watchedCount = 0;
-  let skippedCount = 0;
-  let pastWindDownMs = 0;
+  let fastSkips = 0;
+  let fullCount = 0;
+  let loopCount = 0;
+  let longestBlur = 0;
+  let passesTotal = 0;
+  let hopsTotal = 0;
+  let mutedMs = 0;
+  let returns5 = 0;
   let returns15 = 0;
+  let closedRebounds = 0;
+  let longestGapMs = 0;
+  let pastWindDownMs = 0;
   let longestPull: SittingWeight | undefined;
   let lastReelEnd: number | undefined;
 
-  for (let index = 0; index < sittings.length; index++) {
-    const sitting = sittings[index]!;
-    totalMs += sitting.run.activeMs;
+  for (const sitting of sittings) {
+    const { run } = sitting;
+    totalMs += run.activeMs;
     watchedCount += sitting.watchedCount;
-    skippedCount += sitting.skippedCount;
+    fastSkips += sitting.fastSkips;
+    fullCount += sitting.fullCount;
+    loopCount += sitting.loopCount;
+    if (sitting.longestBlur > longestBlur) longestBlur = sitting.longestBlur;
+    passesTotal += run.passes;
+    hopsTotal += run.hops.length;
+    mutedMs += sitting.mutedShare * run.activeMs;
     pastWindDownMs += sitting.pastWindDownMs;
     if (sitting.isDeepPull) {
       pullsCount += 1;
-      pullsMs += sitting.run.activeMs;
-      if (!longestPull || sitting.run.activeMs > longestPull.run.activeMs) {
-        longestPull = sitting;
-      }
+      pullsMs += run.activeMs;
+      if (!longestPull || run.activeMs > longestPull.run.activeMs) longestPull = sitting;
     } else {
       breaksCount += 1;
-      breaksMs += sitting.run.activeMs;
+      breaksMs += run.activeMs;
     }
-    if (sitting.run.rebound) {
+    if (run.rebound) {
       returns15 += 1;
+      if (run.gapToNextMs !== undefined && run.gapToNextMs <= STUTTER_TIGHT_MS) returns5 += 1;
+      if (run.endCause === 'closed') closedRebounds += 1;
     }
-    if (lastReelEnd === undefined || sitting.run.end > lastReelEnd) {
-      lastReelEnd = sitting.run.end;
-    }
+    if (run.gapToNextMs !== undefined && run.gapToNextMs > longestGapMs) longestGapMs = run.gapToNextMs;
+    if (lastReelEnd === undefined || run.end > lastReelEnd) lastReelEnd = run.end;
   }
 
-  const visitsTotal = watchedCount + skippedCount;
+  const visitsTotal = watchedCount + fastSkips;
   const result: DayWeight = {
     date,
     sittings,
@@ -149,39 +115,35 @@ export function buildDayWeight(allRuns: Run[], date: string, windDownMinutes: nu
     pullsMs,
     pullShare: totalMs > 0 ? pullsMs / totalMs : 0,
     watchedCount,
-    skippedCount,
-    skipShare: visitsTotal > 0 ? skippedCount / visitsTotal : 0,
+    fastSkips,
+    fullCount,
+    loopCount,
+    fastSkipShare: visitsTotal > 0 ? fastSkips / visitsTotal : 0,
+    longestBlur,
+    passesTotal,
+    hopsTotal,
+    mutedShare: totalMs > 0 ? mutedMs / totalMs : 0,
+    returns5,
     returns15,
+    closedRebounds,
+    longestGapMs,
     pastWindDownMs,
   };
-  if (lastReelEnd !== undefined) {
-    result.lastReelEnd = lastReelEnd;
-  }
-  if (longestPull) {
-    result.longestPull = longestPull;
-  }
+  if (lastReelEnd !== undefined) result.lastReelEnd = lastReelEnd;
+  if (longestPull) result.longestPull = longestPull;
   return result;
 }
 
-/** Seven consecutive days ending on `anchorDate`, oldest first. */
-export function buildWeekWeights(allRuns: Run[], anchorDate: string, windDownMinutes: number): DayWeight[] {
+export function buildWeekWeights(
+  runsOrMap: Run[] | Map<string, Run[]>,
+  anchorDate: string,
+  windDownMinutes: number,
+  pullThresholdMs = DEEP_PULL_MS,
+): DayWeight[] {
+  const byDate = runsOrMap instanceof Map ? runsOrMap : groupRunsByDate(runsOrMap);
   return Array.from({ length: 7 }, (_, index) =>
-    buildDayWeight(allRuns, addDays(anchorDate, index - 6), windDownMinutes),
+    buildDayWeight(byDate, addDays(anchorDate, index - 6), windDownMinutes, pullThresholdMs),
   );
 }
 
-/** Past-wind-down spillover in whole minutes for a day's last reel timestamp, if past cutoff. */
-export function minutesPastWindDown(date: string, lastReelEnd: number, windDownMinutes: number): number {
-  const midnight = localMidnight(date).getTime();
-  const cutoff = midnight + windDownMinutes * 60_000;
-  if (lastReelEnd > cutoff) {
-    return Math.max(1, Math.round((lastReelEnd - cutoff) / 60_000));
-  }
-  const earlyEnd = midnight + EARLY_MORNING_CUTOFF_MIN * 60_000;
-  if (lastReelEnd < earlyEnd) {
-    return Math.max(1, Math.round((lastReelEnd - midnight + (24 * 60 - windDownMinutes) * 60_000) / 60_000));
-  }
-  return 0;
-}
-
-export { REBOUND_MS };
+export { DEEP_PULL_MS, REBOUND_MS, minutesPastWindDown, type SittingWeight };

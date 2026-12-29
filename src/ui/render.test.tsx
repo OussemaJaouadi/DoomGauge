@@ -1,92 +1,117 @@
-// Smoke and render tests for the Weight Canvas App, 4 views, and Popup.
+// Data-truth render tests for Weight Canvas v3: asserts computed numbers, hops, DSPS spillover,
+// Quiet-mode column suppression, Day Marker pressed state, and zero-reelId pattern-brief output.
 
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { DEFAULT_MIRROR_CONFIG } from '../shared/mirror';
-import { addDays } from '../shared/time';
+import { DEEP_PULL_MS, DEFAULT_MIRROR_CONFIG } from '../shared/mirror';
 import { buildRuns } from './analysis/runs';
 import { burst, visit } from './analysis/testSupport';
-import { buildDayWeight, buildWeekWeights } from './analysis/weight';
-import { App } from './App';
-import { SettingsPage } from './app/pages/Settings';
+import { buildDayWeight, buildWeekWeights, groupRunsByDate } from './analysis/weight';
 import { SittingsPage } from './app/pages/Sittings';
 import { TodayPage } from './app/pages/Today';
-import { TrendsPage } from './app/pages/Trends';
-import { copy } from './copy';
-import { PopupApp } from './PopupApp';
+import { buildPatternBrief } from './exportBrief';
 import { DEFAULT_SETTINGS } from './settings';
 
 const TODAY = '2026-10-18';
 
-function sampleVisits() {
-  const visits = [];
-  for (let back = 0; back < 14; back++) {
-    const date = addDays(TODAY, -back);
-    visits.push(...burst(date, '08:20', 4, 30, { video: 30, platform: 'instagram' }));
-    visits.push(...burst(date, '22:45', 22, 50, { video: 45, platform: 'youtube' }));
-    visits.push(visit({ date, clock: '23:12', active: 4, video: 30, platform: 'youtube' }));
-  }
-  return visits;
+function fixtureData() {
+  const visits = [
+    // Morning break with a platform hop YT -> IG (2m total)
+    visit({ date: TODAY, clock: '08:20', active: 60, video: 60, platform: 'youtube', reelId: 'SECRET_YT_ID' }),
+    visit({ date: TODAY, clock: '08:22', active: 60, video: 60, platform: 'instagram', reelId: 'SECRET_IG_ID' }),
+    // Deep pull crossing 23:00 (20 reels x 50s = 16m 40s)
+    ...burst(TODAY, '22:45', 20, 50, { video: 45, platform: 'youtube' }),
+    // Fast-skip rebound within 15m at 23:12 (2s)
+    { ...visit({ date: TODAY, clock: '23:12', active: 2, video: 30, platform: 'youtube' }), endCause: 'closed' as const },
+  ];
+  const runs = buildRuns(visits, DEFAULT_SETTINGS.sessionGapMs);
+  const runsByDate = groupRunsByDate(runs);
+  return {
+    visits,
+    runs,
+    runsByDate,
+    day: buildDayWeight(runsByDate, TODAY, 23 * 60),
+    week: buildWeekWeights(runsByDate, TODAY, 23 * 60),
+  };
 }
 
-function assertClean(html: string): void {
-  expect(html).not.toContain('NaN');
-  expect(html).not.toContain('undefined');
-  expect(html).not.toContain('Infinity');
-}
+describe('Weight Canvas v3 rendered data truth', () => {
+  test('TodayPage renders exact computed duration, spillover past 23:00, active Day Marker, and hides columns in Quiet mode', () => {
+    const { day, week } = fixtureData();
+    const normal = renderToStaticMarkup(
+      <TodayPage
+        day={day}
+        week={week}
+        windDownMinutes={23 * 60}
+        pullThresholdMs={DEEP_PULL_MS}
+        ribbonMode="weight"
+        quietMode={false}
+        markers={{ [TODAY]: 'headache' }}
+        onSelectSitting={() => undefined}
+        onRibbonMode={() => undefined}
+        onToggleMarker={() => undefined}
+        onSelectDate={() => undefined}
+        onOpenSittings={() => undefined}
+      />,
+    );
+    // Total active: 120s + 1000s + 2s = 1122s = 18m 42s
+    expect(normal).toContain('18m 42s');
+    expect(normal).toContain('+12m past 23:00');
+    expect(normal).toContain('aria-pressed="true"');
+    expect(normal).toContain('1 rebound');
+    expect(normal).not.toContain('NaN');
+    expect(normal).not.toContain('undefined');
 
-describe('Weight Canvas surfaces', () => {
-  test('popup renders the header, loading notice and app link', () => {
-    const html = renderToStaticMarkup(<PopupApp />);
-    expect(html).toContain(copy.today);
-    expect(html).toContain(copy.loading);
-    expect(html).toContain(copy.openApp);
-    assertClean(html);
+    const quiet = renderToStaticMarkup(
+      <TodayPage
+        day={day}
+        week={week}
+        windDownMinutes={23 * 60}
+        pullThresholdMs={DEEP_PULL_MS}
+        ribbonMode="clock"
+        quietMode={true}
+        markers={{}}
+        onSelectSitting={() => undefined}
+        onRibbonMode={() => undefined}
+        onToggleMarker={() => undefined}
+        onSelectDate={() => undefined}
+        onOpenSittings={() => undefined}
+      />,
+    );
+    expect(quiet).toContain('18m 42s');
+    expect(quiet).toContain('00:00');
+    expect(quiet).not.toContain('Breaks vs. pulls');
   });
 
-  test('app renders the 4 calm views and loading state without sidebar bloat', () => {
-    const html = renderToStaticMarkup(<App />);
-    expect(html).toContain('DoomGauge');
-    expect(html).toContain('Today');
-    expect(html).toContain('Sittings');
-    expect(html).toContain('Trends');
-    expect(html).toContain('Settings');
-    expect(html).toContain(copy.loading);
-    assertClean(html);
+  test('SittingsPage renders cross-platform hop label (YT -> IG) and exact sitting count', () => {
+    const { runsByDate } = fixtureData();
+    const html = renderToStaticMarkup(
+      <SittingsPage
+        runsByDate={runsByDate}
+        anchorDate={TODAY}
+        rangeKind="7d"
+        windDownMinutes={23 * 60}
+        pullThresholdMs={DEEP_PULL_MS}
+        quietMode={false}
+        onRangeKind={() => undefined}
+        onPlatform={() => undefined}
+        onDeleteSitting={async () => undefined}
+      />,
+    );
+    expect(html).toContain('YT → IG');
+    expect(html).toContain('3 sittings');
+    expect(html).not.toContain('NaN');
   });
 
-  test('all 4 Weight Canvas pages render cleanly against real visits', () => {
-    const visits = sampleVisits();
-    const runs = buildRuns(visits, DEFAULT_SETTINGS.sessionGapMs);
-    const day = buildDayWeight(runs, TODAY, DEFAULT_SETTINGS.windDownMinutes);
-    const week = buildWeekWeights(runs, TODAY, DEFAULT_SETTINGS.windDownMinutes);
-
-    const todayHtml = renderToStaticMarkup(
-      <TodayPage day={day} week={week} windDownMinutes={DEFAULT_SETTINGS.windDownMinutes} onSelectDate={() => undefined} onOpenSittings={() => undefined} />,
-    );
-    expect(todayHtml).toContain('Breaks vs. pulls');
-    expect(todayHtml).toContain('Bounce-backs');
-    assertClean(todayHtml);
-
-    const sittingsHtml = renderToStaticMarkup(
-      <SittingsPage allRuns={runs} anchorDate={TODAY} rangeKind="7d" windDownMinutes={DEFAULT_SETTINGS.windDownMinutes} onRangeKind={() => undefined} onPlatform={() => undefined} />,
-    );
-    expect(sittingsHtml).toContain('Watched vs. skipped');
-    assertClean(sittingsHtml);
-
-    const trendsHtml = renderToStaticMarkup(
-      <TrendsPage visits={visits} anchorDate={TODAY} sessionGapMs={DEFAULT_SETTINGS.sessionGapMs} windDownMinutes={DEFAULT_SETTINGS.windDownMinutes} />,
-    );
-    expect(trendsHtml).toContain('Weekday rhythm');
-    assertClean(trendsHtml);
-
-    const settingsHtml = renderToStaticMarkup(
-      <SettingsPage settings={DEFAULT_SETTINGS} mirror={DEFAULT_MIRROR_CONFIG} visitCount={visits.length} recordedDays={14} today={TODAY} onSettings={() => undefined} onMirror={() => undefined} />,
-    );
-    expect(settingsHtml).toContain('Wind-down cutoff');
-    expect(settingsHtml).toContain('Reel corner counter');
-    expect(settingsHtml).toContain('Gentle 3s airlock');
-    assertClean(settingsHtml);
+  test('pattern-brief.md includes exact computed stats and strips every raw reelId', () => {
+    const { visits } = fixtureData();
+    const md = buildPatternBrief(visits, [], { [TODAY]: 'headache' }, TODAY, DEFAULT_MIRROR_CONFIG, 7);
+    expect(md).toContain('total_min: 19');
+    expect(md).toContain('deep_pulls: 1');
+    expect(md).toContain('rebounds_15m: 1');
+    expect(md).toContain('headache');
+    expect(md).not.toContain('SECRET_YT_ID');
+    expect(md).not.toContain('SECRET_IG_ID');
   });
 });

@@ -268,4 +268,32 @@ describe('shape 2 facts', () => {
     expect(ordered[0]!.mutedMs).toBeLessThan(ordered[0]!.activeMs);
     stop();
   });
+
+  test('v3 kinematics: loop wrap-around, seeking count, volume===0 mute, and SPA re-entry route', async () => {
+    const { harness, video, stop } = await playingReel();
+    video.duration = 10;
+    video.volume = 0;
+    video.currentTime = 8.6;
+    await harness.advance(500);
+    // Simulate wrap-around to start of reel (loop).
+    video.currentTime = 0.2;
+    await harness.advance(1_000);
+    // Simulate manual scrub.
+    harness.document.fire('seeking', video);
+    await harness.advance(500);
+
+    // Leave reels inside SPA and re-enter a new reel -> entry re-captured as 'feed'.
+    harness.document.location.href = 'https://www.instagram.com/';
+    await harness.advance(600);
+    harness.document.location.href = REEL_B;
+    await harness.advance(1_500);
+    stop();
+    await harness.settle();
+
+    const ordered = [...new Map(savedVisits(harness.sent).map((visit) => [visit.id, visit])).values()].sort((a, b) => a.startedAt - b.startedAt);
+    expect(ordered[0]!.loops).toBe(1);
+    expect(ordered[0]!.seeks).toBe(1);
+    expect(ordered[0]!.mutedMs).toBeGreaterThan(0);
+    expect(ordered[1]!.entry).toBe('feed');
+  });
 });

@@ -2,10 +2,14 @@ import { defineBackground } from 'wxt/utils/define-background';
 
 import { createDatabase } from '../background/database';
 import { createMessageHandler } from '../background/handleMessage';
+import { markReturnedSameTab } from '../background/importVisits';
 import { recoverTab, sweepStaleOpenVisits } from '../background/maintenance';
 import { createChangeBroadcaster } from '../background/readActivity';
+import { createTabContext } from '../background/tabContext';
+import { refreshToolbarCue } from '../background/toolbarCue';
 import { createUptime } from '../background/uptime';
-import { failure } from '../shared/messages';
+import { failure, type MirrorChanged } from '../shared/messages';
+import type { ExitMode, MirrorConfig } from '../shared/mirror';
 
 const SWEEP_ALARM = 'sweep-stale-visits';
 
@@ -25,19 +29,61 @@ function run(label: string, work: () => Promise<unknown>): void {
   });
 }
 
+function broadcastMirror(config: MirrorConfig): void {
+  const message: MirrorChanged = { type: 'mirror:changed', config };
+  chrome.runtime.sendMessage(message).catch(() => undefined);
+  chrome.tabs.query({}).then((tabs) => {
+    for (const tab of tabs) {
+      if (tab.id !== undefined) {
+        chrome.tabs.sendMessage(tab.id, message).catch(() => undefined);
+      }
+    }
+  }, () => undefined);
+}
+
 export default defineBackground(() => {
   const database = createDatabase();
+  const tabContext = createTabContext();
   const broadcaster = createChangeBroadcaster((message) => {
-    // No open extension page is the normal case and rejects; nothing to do about it.
     chrome.runtime.sendMessage(message).catch(() => undefined);
   });
   const uptime = createUptime(database.open);
+
+  async function onLeaveTab(tabId: number, exitMode: ExitMode): Promise<ExitMode | 'fallback-blank'> {
+    if (exitMode === 'close-tab') {
+      await chrome.tabs.remove(tabId).catch(() => undefined);
+      return 'close-tab';
+    }
+    if (exitMode === 'previous-tab') {
+      const prevId = tabContext.previousNonReelTab();
+      if (prevId !== undefined && prevId !== tabId) {
+        try {
+          await chrome.tabs.update(prevId, { active: true });
+          return 'previous-tab';
+        } catch {
+          // Previous tab was closed; fall back to calm blank page.
+        }
+      }
+      return 'fallback-blank';
+    }
+    return 'blank';
+  }
+
   const handler = createMessageHandler({
     open: database.open,
     extensionId: chrome.runtime.id,
     extensionOrigin: chrome.runtime.getURL(''),
     isFocusedTab,
-    onChanged: broadcaster.notify,
+    onChanged: (dates) => {
+      broadcaster.notify(dates);
+      run('toolbar cue', () => refreshToolbarCue(database.open, true));
+    },
+    onMirrorChanged: (config) => {
+      broadcastMirror(config);
+      run('toolbar cue', () => refreshToolbarCue(database.open, false));
+    },
+    onLeaveTab,
+    tabContext,
     uptime,
   });
 
@@ -54,6 +100,14 @@ export default defineBackground(() => {
     return true;
   });
 
+  chrome.tabs.onActivated.addListener(({ tabId }) => {
+    const returnedVisitId = tabContext.onTabActivated(tabId, Date.now());
+    if (returnedVisitId) {
+      run('mark return', () => markReturnedSameTab(database.open, returnedVisitId).then(broadcaster.notify));
+    }
+    run('toolbar cue', () => refreshToolbarCue(database.open, false));
+  });
+
   chrome.tabs.onRemoved.addListener((tabId) => {
     handler.forgetTab(tabId);
     run('tab recovery', () => recoverTab(database.open, tabId, Date.now()).then(broadcaster.notify));
@@ -66,7 +120,16 @@ export default defineBackground(() => {
     }
   });
 
-  run('alarm setup', () => chrome.alarms.create(SWEEP_ALARM, { periodInMinutes: 15 }));
+  if (chrome.commands?.onCommand) {
+    chrome.commands.onCommand.addListener((command) => {
+      if (command === 'open-app') {
+        chrome.tabs.create({ url: chrome.runtime.getURL('app.html') }).catch(() => undefined);
+      }
+    });
+  }
+
+  run('alarm setup', () => chrome.alarms.create(SWEEP_ALARM, { periodInMinutes: 5 }));
   uptime.tick();
   run('startup sweep', () => sweepStaleOpenVisits(database.open, Date.now()).then(broadcaster.notify));
+  run('startup cue', () => refreshToolbarCue(database.open, false));
 });

@@ -1,13 +1,17 @@
-// Trends view — multi-week Weight Canvas overview. Shows available multi-day patterns
-// immediately (no 28-day blank lock) using the same borderless typographic grammar.
+// Trends view — multi-week Weight Canvas overview with witnessed browser coverage,
+// personal circadian anchor, day marker context, and one-click `pattern-brief.md` export.
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
+import type { UptimeWindow } from '../../../shared/messages';
+import type { DayMarkers, MirrorConfig } from '../../../shared/mirror';
 import { addDays, localDateKey } from '../../../shared/time';
 import type { Visit } from '../../../shared/visit';
+import { personalCircadianAnchor, personalSittingThreshold, witnessedQuietCoverage } from '../../analysis/baselines';
 import { buildRuns } from '../../analysis/runs';
-import { buildDayWeight } from '../../analysis/weight';
+import { buildDayWeight, groupRunsByDate } from '../../analysis/weight';
 import { edgeDrift, platformShareByWeek, recordedDays, weekSlices, weekdayProfile } from '../../analysis/weeks';
+import { buildPatternBrief, downloadMarkdown } from '../../exportBrief';
 import { formatAxisClock, formatDayShort, formatDuration, formatPercent } from '../../format';
 import { Bars, Lines, Shares } from '../charts';
 
@@ -16,12 +20,16 @@ const CLOCK_TICKS = [0, 360, 720, 1080, 1440];
 
 interface TrendsPageProps {
   visits: Visit[];
+  uptime: UptimeWindow[];
+  markers: DayMarkers;
   anchorDate: string;
-  sessionGapMs: number;
-  windDownMinutes: number;
+  config: MirrorConfig;
+  pullThresholdMs: number;
 }
 
-export function TrendsPage({ visits, anchorDate, sessionGapMs, windDownMinutes }: TrendsPageProps) {
+export function TrendsPage({ visits, uptime, markers, anchorDate, config, pullThresholdMs }: TrendsPageProps) {
+  const [copied, setCopied] = useState(false);
+
   const stats = useMemo(() => {
     const fromDate = addDays(anchorDate, -89);
     const inWindow = visits.filter((visit) => {
@@ -31,54 +39,109 @@ export function TrendsPage({ visits, anchorDate, sessionGapMs, windDownMinutes }
     const recorded = recordedDays(inWindow);
     const firstRecorded = inWindow.length > 0 ? localDateKey(Math.min(...inWindow.map((visit) => visit.startedAt))) : fromDate;
     const spanFrom = firstRecorded > fromDate ? firstRecorded : fromDate;
-    const runs = buildRuns(inWindow, sessionGapMs);
+    const runs = buildRuns(inWindow, config.sessionGapMs);
+    const byDate = groupRunsByDate(runs);
     let totalMs = 0;
     let pullsMs = 0;
     let watched = 0;
-    let skipped = 0;
-    const seenDates = new Set(runs.map((run) => run.date));
-    for (const date of seenDates) {
-      const day = buildDayWeight(runs, date, windDownMinutes);
+    let fastSkips = 0;
+    let rebounds15 = 0;
+    let hops = 0;
+    for (const date of byDate.keys()) {
+      const day = buildDayWeight(byDate, date, config.windDownMinutes, pullThresholdMs);
       totalMs += day.totalMs;
       pullsMs += day.pullsMs;
       watched += day.watchedCount;
-      skipped += day.skippedCount;
+      fastSkips += day.fastSkips;
+      rebounds15 += day.returns15;
+      hops += day.hopsTotal;
     }
     const slices = weekSlices(inWindow, spanFrom, anchorDate);
+    const markedCount = Object.keys(markers).filter((d) => d >= fromDate && d <= anchorDate).length;
     return {
       recorded,
       totalMs,
       pullShare: totalMs > 0 ? pullsMs / totalMs : 0,
-      skipShare: watched + skipped > 0 ? skipped / (watched + skipped) : 0,
+      skipShare: watched + fastSkips > 0 ? fastSkips / (watched + fastSkips) : 0,
+      rebounds15,
+      hops,
+      markedCount,
       profile: weekdayProfile(inWindow, spanFrom, anchorDate),
       drift: edgeDrift(inWindow),
       shares: platformShareByWeek(slices),
+      circadian: personalCircadianAnchor(runs, anchorDate),
+      p75: personalSittingThreshold(runs),
+      coverage: witnessedQuietCoverage(runs, uptime),
     };
-  }, [visits, anchorDate, sessionGapMs, windDownMinutes]);
+  }, [visits, uptime, markers, anchorDate, config, pullThresholdMs]);
 
   if (stats.recorded === 0) {
     return <p className="py-8 text-sm text-muted-foreground">No multi-day history recorded yet.</p>;
   }
 
   const every = Math.max(1, Math.ceil(stats.drift.length / 8));
+  const pullMin = Math.round(pullThresholdMs / 60_000);
+
+  const copyBrief = async () => {
+    const md = buildPatternBrief(visits, uptime, markers, anchorDate, config, 14);
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      downloadMarkdown(md, `doomgauge-brief-${anchorDate}.md`);
+    }
+  };
+
+  const downloadBrief = () => {
+    const md = buildPatternBrief(visits, uptime, markers, anchorDate, config, 14);
+    downloadMarkdown(md, `doomgauge-brief-${anchorDate}.md`);
+  };
 
   return (
     <div className="flex flex-col gap-10">
-      <section className="grid grid-cols-1 gap-8 border-b pb-6 sm:grid-cols-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">Last {Math.min(90, stats.recorded)} recorded days</span>
-          <span className="font-mono text-3xl font-medium tracking-tight">{formatDuration(stats.totalMs)}</span>
-          <span className="text-xs text-muted-foreground">Average {formatDuration(Math.round(stats.totalMs / stats.recorded))} per active day</span>
+      <section className="flex flex-col gap-5 border-b pb-6">
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">{stats.recorded} active days (90d window)</span>
+            <span className="font-mono text-3xl font-medium tracking-tight">{formatDuration(stats.totalMs)}</span>
+            <span className="text-xs text-muted-foreground">
+              Avg {formatDuration(Math.round(stats.totalMs / stats.recorded))}/active day
+              {stats.markedCount > 0 ? ` · ${stats.markedCount} marked` : ''}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">Inside deep pulls (≥{pullMin}m)</span>
+            <span className="font-mono text-3xl font-medium tracking-tight text-pull-watched">{formatPercent(stats.pullShare)}</span>
+            <span className="text-xs text-muted-foreground">
+              {stats.p75 ? `Personal p75 sitting: ${formatDuration(stats.p75)}` : 'Share of foreground reel time'}
+              {stats.hops > 0 ? ` · ${stats.hops} app hops` : ''}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">Fast skips (&lt;3s)</span>
+            <span className="font-mono text-3xl font-medium tracking-tight">{formatPercent(stats.skipShare)}</span>
+            <span className="text-xs text-muted-foreground">
+              {stats.rebounds15} rebounds ≤15m
+              {stats.coverage ? ` · browser open ${formatPercent(stats.coverage.meanWitnessed)} of quiet gaps` : ''}
+            </span>
+          </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">Time inside deep pulls (≥15m)</span>
-          <span className="font-mono text-3xl font-medium tracking-tight text-pull-watched">{formatPercent(stats.pullShare)}</span>
-          <span className="text-xs text-muted-foreground">Share of total foreground reel time</span>
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">Reels skipped under 10s</span>
-          <span className="font-mono text-3xl font-medium tracking-tight">{formatPercent(stats.skipShare)}</span>
-          <span className="text-xs text-muted-foreground">Hunting vs. settling on a reel</span>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 text-xs text-muted-foreground">
+          <span className="font-mono">
+            {stats.circadian
+              ? `14d median last reel: ${formatAxisClock(stats.circadian.medianLastMin % 1440)}`
+              : 'Collect 4+ active days for personal sleep-edge median.'}
+          </span>
+          <div className="flex items-center gap-5 font-mono">
+            <button type="button" onClick={() => void copyBrief()} className="cursor-pointer border-b border-foreground pb-0.5 text-foreground">
+              {copied ? 'Copied 14d brief' : 'Copy 14d pattern-brief.md'}
+            </button>
+            <button type="button" onClick={downloadBrief} className="cursor-pointer border-b border-transparent pb-0.5 hover:border-foreground hover:text-foreground">
+              Download .md
+            </button>
+          </div>
         </div>
       </section>
 

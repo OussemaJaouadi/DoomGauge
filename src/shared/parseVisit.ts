@@ -1,5 +1,5 @@
-// Validation of the visit payload a collector sends. Builds a new object from known fields
-// only and enforces every bound of the save contract (R6).
+// Validation of visit payloads (live collector saves and historical JSON imports).
+// Builds a new object from known fields only and enforces every contract invariant.
 
 import {
   MAX_DROPPED,
@@ -7,17 +7,18 @@ import {
   MAX_SPANS,
   MAX_VIDEO_MS,
   MAX_VISIT_AGE_MS,
-  UUID,
-  isCount,
-  isRecord,
   type SaveRequest,
 } from './messages';
+import { UUID, isCount, isRecord } from './parseRequest';
 import { REEL_ID_PATTERN } from './platforms';
 import {
   END_CAUSES,
   ENTRY_ROUTES,
+  MAX_LOOPS,
   MAX_PASSES,
   MAX_RATE,
+  MAX_SEEKS,
+  MAX_SWITCH_BURST,
   MIN_RATE,
   VISIT_STATUSES,
   isPlatform,
@@ -29,22 +30,18 @@ import {
   type VisitStatus,
 } from './visit';
 
+const MIN_ARCHIVE_EPOCH_MS = Date.UTC(2020, 0, 1);
+
 function parseSpans(value: unknown, endedOffset: number): ActiveSpan[] | undefined {
-  if (!Array.isArray(value) || value.length > MAX_SPANS) {
-    return undefined;
-  }
+  if (!Array.isArray(value) || value.length > MAX_SPANS) return undefined;
   const spans: ActiveSpan[] = [];
   let previousEnd = 0;
   for (const item of value) {
-    if (!isRecord(item)) {
-      return undefined;
-    }
+    if (!isRecord(item)) return undefined;
     const { from, to } = item;
     const ordered = Number.isSafeInteger(from) && Number.isSafeInteger(to)
       && (from as number) >= previousEnd && (to as number) > (from as number) && (to as number) <= endedOffset;
-    if (!ordered) {
-      return undefined;
-    }
+    if (!ordered) return undefined;
     spans.push({ from: from as number, to: to as number });
     previousEnd = to as number;
   }
@@ -52,36 +49,21 @@ function parseSpans(value: unknown, endedOffset: number): ActiveSpan[] | undefin
 }
 
 /** A new `Visit` built only from valid, known fields; `undefined` when anything is off. */
-export function parseVisit(value: unknown, now: number): Visit | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
+export function parseVisit(value: unknown, now: number, minStart = now - MAX_VISIT_AGE_MS): Visit | undefined {
+  if (!isRecord(value)) return undefined;
   const { id, platform, reelId, startedAt, endedOffset, activeMs, videoMs, revision, status } = value;
-  const { passes, back, entry, endCause, rate, mutedMs } = value;
-  if (typeof id !== 'string' || !UUID.test(id) || !isPlatform(platform)) {
-    return undefined;
-  }
-  const validStart = Number.isSafeInteger(startedAt)
-    && (startedAt as number) >= now - MAX_VISIT_AGE_MS && (startedAt as number) <= now + MAX_FUTURE_MS;
-  if (!validStart || !isCount(endedOffset, MAX_VISIT_AGE_MS) || (startedAt as number) + endedOffset > now + MAX_FUTURE_MS) {
-    return undefined;
-  }
+  const { passes, back, entry, endCause, rate, mutedMs, loops, seeks, switchBurst, returnedSameTab } = value;
+  if (typeof id !== 'string' || !UUID.test(id) || !isPlatform(platform)) return undefined;
+  const maxEnd = now + MAX_FUTURE_MS;
+  const validStart = Number.isSafeInteger(startedAt) && (startedAt as number) >= minStart && (startedAt as number) <= maxEnd;
+  if (!validStart || !isCount(endedOffset, MAX_VISIT_AGE_MS) || (startedAt as number) + endedOffset > maxEnd) return undefined;
   const spans = parseSpans(value.spans, endedOffset);
-  if (!spans || !Number.isSafeInteger(activeMs) || spanTotal(spans) !== activeMs) {
-    return undefined;
-  }
-  if (!Number.isSafeInteger(revision) || (revision as number) < 1) {
-    return undefined;
-  }
-  if (!(VISIT_STATUSES as readonly unknown[]).includes(status)) {
-    return undefined;
-  }
-  if (reelId !== undefined && (typeof reelId !== 'string' || !REEL_ID_PATTERN.test(reelId))) {
-    return undefined;
-  }
-  if (videoMs !== undefined && (!Number.isSafeInteger(videoMs) || (videoMs as number) < 1 || (videoMs as number) > MAX_VIDEO_MS)) {
-    return undefined;
-  }
+  if (!spans || !Number.isSafeInteger(activeMs) || spanTotal(spans) !== activeMs) return undefined;
+  if (!Number.isSafeInteger(revision) || (revision as number) < 1) return undefined;
+  if (!(VISIT_STATUSES as readonly unknown[]).includes(status)) return undefined;
+  if (reelId !== undefined && (typeof reelId !== 'string' || !REEL_ID_PATTERN.test(reelId))) return undefined;
+  if (videoMs !== undefined && (!Number.isSafeInteger(videoMs) || (videoMs as number) < 1 || (videoMs as number) > MAX_VIDEO_MS)) return undefined;
+
   const visit: Visit = {
     id: id.toLowerCase(),
     platform,
@@ -92,13 +74,8 @@ export function parseVisit(value: unknown, now: number): Visit | undefined {
     revision: revision as number,
     status: status as VisitStatus,
   };
-  if (reelId !== undefined) {
-    visit.reelId = reelId;
-  }
-  if (videoMs !== undefined) {
-    visit.videoMs = videoMs as number;
-  }
-  // Shape 2 fields (R20): each optional, each bounded, unknown ones dropped by the copy above.
+  if (reelId !== undefined) visit.reelId = reelId;
+  if (videoMs !== undefined) visit.videoMs = videoMs as number;
   if (passes !== undefined) {
     if (!isCount(passes, MAX_PASSES)) return undefined;
     visit.passes = passes;
@@ -123,17 +100,34 @@ export function parseVisit(value: unknown, now: number): Visit | undefined {
     if (!isCount(mutedMs, visit.activeMs)) return undefined;
     visit.mutedMs = mutedMs;
   }
+  if (loops !== undefined) {
+    if (!isCount(loops, MAX_LOOPS)) return undefined;
+    visit.loops = loops;
+  }
+  if (seeks !== undefined) {
+    if (!isCount(seeks, MAX_SEEKS)) return undefined;
+    visit.seeks = seeks;
+  }
+  if (switchBurst !== undefined) {
+    if (!isCount(switchBurst, MAX_SWITCH_BURST)) return undefined;
+    visit.switchBurst = switchBurst;
+  }
+  if (returnedSameTab !== undefined) {
+    if (typeof returnedSameTab !== 'boolean') return undefined;
+    visit.returnedSameTab = returnedSameTab;
+  }
   return visit;
 }
 
+/** Historical import validation: keeps all structural invariants while allowing older timestamps. */
+export function parseArchivedVisit(value: unknown, now: number): Visit | undefined {
+  return parseVisit(value, now, MIN_ARCHIVE_EPOCH_MS);
+}
+
 export function parseSaveRequest(message: unknown, now: number): SaveRequest | undefined {
-  if (!isRecord(message) || message.type !== 'visit:save') {
-    return undefined;
-  }
+  if (!isRecord(message) || message.type !== 'visit:save') return undefined;
   const visit = parseVisit(message.visit, now);
   const dropped = message.droppedSinceAck === undefined ? 0 : message.droppedSinceAck;
-  if (!visit || !isCount(dropped, MAX_DROPPED)) {
-    return undefined;
-  }
+  if (!visit || !isCount(dropped, MAX_DROPPED)) return undefined;
   return { type: 'visit:save', visit, droppedSinceAck: dropped };
 }

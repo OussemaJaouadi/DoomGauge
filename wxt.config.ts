@@ -28,5 +28,11 @@ export default defineConfig({
       '48': 'icons/icon-48.png',
       '128': 'icons/icon-128.png',
     },
+    commands: {
+      'open-app': {
+        suggested_key: { default: 'Alt+Shift+D' },
+        description: 'Open DoomGauge',
+      },
+    },
   },
 });

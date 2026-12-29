@@ -1,15 +1,19 @@
 // Opt-in in-the-moment Reel Mirror mounted in a closed Shadow DOM on dedicated reel routes.
-// Off by default. Never blocks playback, never moralizes, never touches page styles.
+// Modes: off (default), doorway (seam-only pulse), counter (quiet corner), edge (3px breath bar).
+// Real 3s non-blocking airlock with Safe Exit Ramp (never dumps you on the platform home feed).
 
-import { DEFAULT_MIRROR_CONFIG, type MirrorConfig } from '../shared/mirror';
-import { platformOrigin } from '../shared/platforms';
-import type { Platform } from '../shared/visit';
+import { formatMirrorNow, formatMirrorShort, MIRROR_STYLE } from './mirrorStyles';
+import { DEEP_PULL_MS, DEFAULT_MIRROR_CONFIG, isPastWindDown, type ExitMode, type MirrorConfig } from '../shared/mirror';
 
 export interface MirrorSittingState {
   onReel: boolean;
   activeMs: number;
   reels: number;
-  skipped: number;
+  fastSkips: number;
+  fastSkipStreak: number;
+  hops: number;
+  muted: boolean;
+  reboundMs?: number;
   nowMs: number;
   sittingId: number;
 }
@@ -20,183 +24,186 @@ export interface ReelMirror {
   destroy(): void;
 }
 
-const DEEP_PULL_MS = 15 * 60_000;
-const EARLY_MORNING_MIN = 5 * 60;
+const AIRLOCK_REARM_MS = 20 * 60_000;
+const WIND_DOWN_GRACE_MS = 3 * 60_000;
+const AIRLOCK_BEAT_MS = 3_000;
+const DOORWAY_SHOW_MS = 2_800;
+const BLUR_STREAK = 5;
 
-function isPastWindDown(nowMs: number, windDownMinutes: number): boolean {
-  const date = new Date(nowMs);
-  const mins = date.getHours() * 60 + date.getMinutes();
-  return mins >= windDownMinutes || mins < EARLY_MORNING_MIN;
-}
-
-function formatShort(ms: number): string {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const mins = Math.floor(totalSec / 60);
-  if (mins === 0) {
-    return `${totalSec}s`;
-  }
-  const hrs = Math.floor(mins / 60);
-  if (hrs === 0) {
-    return `${mins}m`;
-  }
-  return `${hrs}h ${String(mins % 60).padStart(2, '0')}m`;
-}
-
-const STYLE = `:host{all:initial}
-.dg-pill{position:fixed;right:20px;bottom:20px;z-index:2147483646;display:inline-flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid rgba(241,243,245,.18);border-left:3px solid #E2E8F0;background:rgba(11,12,14,.9);color:#F1F3F5;font:500 12px/1.2 ui-monospace,'Spline Sans Mono',Menlo,monospace;font-variant-numeric:tabular-nums;cursor:pointer;backdrop-filter:blur(8px);transition:opacity 150ms ease}
-.dg-pill.pull{border-left-color:#4C8BF5}.dg-pill.late{border-left-color:#E05A5A}.dg-pill:hover{opacity:.95}.dg-muted{color:#8A929E;font-weight:400}
-.dg-airlock{position:fixed;right:20px;bottom:64px;z-index:2147483647;width:300px;padding:18px 20px;border:1px solid rgba(241,243,245,.22);border-top:2px solid #4C8BF5;background:rgba(11,12,14,.96);color:#F1F3F5;font-family:system-ui,-apple-system,sans-serif;backdrop-filter:blur(12px)}
-.dg-airlock.late{border-top-color:#E05A5A}
-.dg-big{font:600 28px/1 ui-monospace,'Spline Sans Mono',Menlo,monospace;font-variant-numeric:tabular-nums;margin:0 0 6px}
-.dg-sub{font-size:13px;color:#8A929E;margin:0 0 14px;line-height:1.4}.dg-actions{display:flex;gap:16px}
-.dg-btn{background:none;border:0;border-bottom:1px solid transparent;padding:4px 0;color:#F1F3F5;font:500 12px/1.2 ui-monospace,Menlo,monospace;cursor:pointer}
-.dg-btn.primary{border-bottom-color:#F1F3F5}.dg-btn.secondary{color:#8A929E}.dg-btn:hover{color:#FFF}
-@media(prefers-reduced-motion:reduce){.dg-pill{transition:none}}`;
-
-export function createReelMirror(platform: Platform, doc: Document, win: Window): ReelMirror {
+export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode: ExitMode) => void): ReelMirror {
   let config: MirrorConfig = { ...DEFAULT_MIRROR_CONFIG };
   let host: HTMLElement | undefined;
   let shadow: ShadowRoot | undefined;
   let pillEl: HTMLButtonElement | undefined;
+  let pulseEl: HTMLDivElement | undefined;
+  let edgeEl: HTMLDivElement | undefined;
   let airlockEl: HTMLDivElement | undefined;
+  let keepBtn: HTMLButtonElement | undefined;
   let hiddenPillSitting = -1;
-  let dismissedAirlockSitting = -1;
-  let airlockShownSitting = -1;
   let lastSitting = -1;
+  let lastHops = 0;
+  let lastStreakBand = 0;
+  let reboundPulsedSitting = -1;
+  let pulseUntil = 0;
+  let pulseText = '';
+  let airlockOpenedAt = 0;
+  let airlockVisible = false;
+  let nextAirlockMs = Infinity;
+  let windDownDismissedSitting = -1;
+  let lastActiveMs = 0;
+
+  const active = () => config.mode !== 'off' || config.airlockMinutes > 0 || config.airlockAtWindDown;
 
   function ensureMounted(): boolean {
-    if (host) {
-      return true;
-    }
+    if (host) return true;
     const root = doc.documentElement;
-    if (!root || typeof root.attachShadow !== 'function' || typeof doc.createElement !== 'function') {
-      return false;
-    }
+    if (!root || typeof root.attachShadow !== 'function' || typeof doc.createElement !== 'function') return false;
     host = doc.createElement('div');
     host.setAttribute('data-doomgauge-mirror', '');
     shadow = host.attachShadow({ mode: 'closed' });
     const style = doc.createElement('style');
-    style.textContent = STYLE;
+    style.textContent = MIRROR_STYLE;
     shadow.appendChild(style);
     root.appendChild(host);
     return true;
   }
 
-  function unmount(): void {
-    pillEl?.remove();
-    pillEl = undefined;
-    airlockEl?.remove();
-    airlockEl = undefined;
-    host?.remove();
-    host = undefined;
-    shadow = undefined;
+  function dismissAirlock(activeMs: number): void {
+    airlockVisible = false;
+    airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined;
+    nextAirlockMs = activeMs + AIRLOCK_REARM_MS;
+    windDownDismissedSitting = lastSitting;
   }
 
-  function renderPill(state: MirrorSittingState, late: boolean): void {
-    if (!config.pill || !state.onReel || state.activeMs <= 0 || hiddenPillSitting === state.sittingId) {
-      pillEl?.remove();
-      pillEl = undefined;
-      return;
+  const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && airlockVisible) dismissAirlock(lastActiveMs); };
+  win.addEventListener('keydown', onKeyDown);
+
+  function unmount(): void {
+    pillEl?.remove(); pillEl = undefined;
+    pulseEl?.remove(); pulseEl = undefined;
+    edgeEl?.remove(); edgeEl = undefined;
+    airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined;
+    airlockVisible = false;
+    host?.remove(); host = undefined; shadow = undefined;
+  }
+
+  function renderCounter(state: MirrorSittingState, late: boolean): void {
+    if (config.mode !== 'counter' || !state.onReel || state.activeMs <= 0 || hiddenPillSitting === state.sittingId) {
+      pillEl?.remove(); pillEl = undefined; return;
     }
-    if (!ensureMounted() || !shadow) {
-      return;
-    }
+    if (!ensureMounted() || !shadow) return;
     if (!pillEl) {
       pillEl = doc.createElement('button');
       pillEl.type = 'button';
       pillEl.title = 'Click to hide counter for this sitting';
-      pillEl.addEventListener('click', () => {
-        hiddenPillSitting = lastSitting;
-        pillEl?.remove();
-        pillEl = undefined;
-      });
+      pillEl.addEventListener('click', () => { hiddenPillSitting = lastSitting; pillEl?.remove(); pillEl = undefined; });
       shadow.appendChild(pillEl);
     }
-    const cls = late ? 'dg-pill late' : state.activeMs >= DEEP_PULL_MS ? 'dg-pill pull' : 'dg-pill';
-    pillEl.className = cls;
+    pillEl.className = late ? 'dg-pill late' : state.activeMs >= DEEP_PULL_MS ? 'dg-pill pull' : 'dg-pill';
     pillEl.textContent = '';
-    const time = doc.createElement('span');
-    time.textContent = formatShort(state.activeMs);
-    const meta = doc.createElement('span');
-    meta.className = 'dg-muted';
-    meta.textContent = `${state.reels} ${state.reels === 1 ? 'reel' : 'reels'}  ${state.skipped} <10s`;
-    pillEl.append(time, meta);
+    const t = doc.createElement('span'); t.textContent = formatMirrorShort(state.activeMs);
+    const m = doc.createElement('span'); m.className = 'dg-muted';
+    const parts = [`${state.reels} ${state.reels === 1 ? 'reel' : 'reels'}`, `${state.fastSkips} <3s`];
+    if (state.hops > 0) parts.push(`+${state.hops} hop`);
+    m.textContent = parts.join(' · ');
+    pillEl.append(t, m);
+  }
+
+  function renderDoorway(state: MirrorSittingState, late: boolean): void {
+    if (config.mode !== 'doorway' || !state.onReel) { pulseEl?.remove(); pulseEl = undefined; return; }
+    const streakBand = Math.floor(state.fastSkipStreak / BLUR_STREAK);
+    let reason: string | undefined;
+    if (state.hops > lastHops) reason = `${state.hops + 1} apps this sitting`;
+    else if (streakBand > lastStreakBand && state.fastSkipStreak >= BLUR_STREAK) reason = `${state.fastSkipStreak} fast skips`;
+    else if (state.reboundMs !== undefined && reboundPulsedSitting !== state.sittingId && state.activeMs >= 3000) {
+      reboundPulsedSitting = state.sittingId;
+      reason = `back ${formatMirrorShort(state.reboundMs)} after closing`;
+    }
+    lastHops = state.hops;
+    lastStreakBand = streakBand;
+    if (reason) {
+      const tokens = [formatMirrorShort(state.activeMs), formatMirrorNow(state.nowMs), reason];
+      if (state.muted) tokens.push('muted');
+      pulseText = tokens.join(' · ');
+      pulseUntil = state.nowMs + DOORWAY_SHOW_MS;
+    }
+    if (state.nowMs >= pulseUntil || !pulseText) { pulseEl?.remove(); pulseEl = undefined; return; }
+    if (!ensureMounted() || !shadow) return;
+    if (!pulseEl) { pulseEl = doc.createElement('div'); pulseEl.setAttribute('role', 'status'); shadow.appendChild(pulseEl); }
+    pulseEl.className = late ? 'dg-pulse late' : 'dg-pulse';
+    pulseEl.textContent = pulseText;
+  }
+
+  function renderEdge(state: MirrorSittingState, late: boolean): void {
+    if (config.mode !== 'edge' || !state.onReel || state.activeMs < 60_000) { edgeEl?.remove(); edgeEl = undefined; return; }
+    if (!ensureMounted() || !shadow) return;
+    if (!edgeEl) { edgeEl = doc.createElement('div'); shadow.appendChild(edgeEl); }
+    const pct = Math.min(100, Math.round((state.activeMs / (20 * 60_000)) * 100));
+    const soft = state.muted || state.fastSkipStreak >= BLUR_STREAK;
+    edgeEl.className = late ? 'dg-edge late' : state.activeMs >= DEEP_PULL_MS ? 'dg-edge pull' : soft ? 'dg-edge soft' : 'dg-edge';
+    edgeEl.style.height = `${pct}vh`;
   }
 
   function renderAirlock(state: MirrorSittingState, late: boolean): void {
-    const timeHit = config.airlockMinutes > 0 && state.activeMs >= config.airlockMinutes * 60_000;
-    const lateHit = config.airlockAtWindDown && late && state.activeMs >= 60_000;
-    const shouldShow = state.onReel && dismissedAirlockSitting !== state.sittingId && (airlockShownSitting === state.sittingId || timeHit || lateHit);
-    if (!shouldShow) {
-      airlockEl?.remove();
-      airlockEl = undefined;
-      return;
-    }
-    if (!ensureMounted() || !shadow) {
-      return;
-    }
-    airlockShownSitting = state.sittingId;
+    const timeHit = config.airlockMinutes > 0 && state.activeMs >= nextAirlockMs;
+    const lateHit = config.airlockAtWindDown && late && state.activeMs >= WIND_DOWN_GRACE_MS && windDownDismissedSitting !== state.sittingId;
+    if (!airlockVisible && state.onReel && (timeHit || lateHit)) { airlockVisible = true; airlockOpenedAt = state.nowMs; }
+    if (!airlockVisible || !state.onReel) { airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined; return; }
+    if (!ensureMounted() || !shadow) return;
     if (!airlockEl) {
-      airlockEl = doc.createElement('div');
-      airlockEl.setAttribute('role', 'status');
-      const big = doc.createElement('p');
-      big.className = 'dg-big';
-      const sub = doc.createElement('p');
-      sub.className = 'dg-sub';
-      const actions = doc.createElement('div');
-      actions.className = 'dg-actions';
-      const keep = doc.createElement('button');
-      keep.type = 'button';
-      keep.className = 'dg-btn primary';
-      keep.textContent = 'Keep watching';
-      keep.addEventListener('click', () => {
-        dismissedAirlockSitting = lastSitting;
-        airlockEl?.remove();
-        airlockEl = undefined;
-      });
-      const leave = doc.createElement('button');
-      leave.type = 'button';
-      leave.className = 'dg-btn secondary';
-      leave.textContent = 'Leave reels';
-      leave.addEventListener('click', () => {
-        win.location.href = `${platformOrigin(platform)}/`;
-      });
-      actions.append(keep, leave);
-      airlockEl.append(big, sub, actions);
+      airlockEl = doc.createElement('div'); airlockEl.setAttribute('role', 'status');
+      const top = doc.createElement('div'); top.className = 'dg-top';
+      const big = doc.createElement('p'); big.className = 'dg-big';
+      const clock = doc.createElement('span'); clock.className = 'dg-clock';
+      const x = doc.createElement('button'); x.type = 'button'; x.className = 'dg-x'; x.textContent = '×'; x.title = 'Dismiss (Esc)';
+      x.addEventListener('click', () => dismissAirlock(lastActiveMs));
+      top.append(big, clock, x);
+      const sub = doc.createElement('p'); sub.className = 'dg-sub';
+      const actions = doc.createElement('div'); actions.className = 'dg-actions';
+      const leave = doc.createElement('button'); leave.type = 'button'; leave.className = 'dg-btn primary'; leave.textContent = 'Step out';
+      leave.addEventListener('click', () => { dismissAirlock(lastActiveMs); onLeave(config.exitMode); });
+      keepBtn = doc.createElement('button'); keepBtn.type = 'button'; keepBtn.className = 'dg-btn secondary';
+      keepBtn.addEventListener('click', () => dismissAirlock(lastActiveMs));
+      actions.append(leave, keepBtn);
+      airlockEl.append(top, sub, actions);
       shadow.appendChild(airlockEl);
     }
     airlockEl.className = late ? 'dg-airlock late' : 'dg-airlock';
+    const remSec = Math.max(0, Math.ceil((AIRLOCK_BEAT_MS - (state.nowMs - airlockOpenedAt)) / 1000));
+    if (keepBtn) { keepBtn.disabled = remSec > 0; keepBtn.textContent = remSec > 0 ? `Keep watching (${remSec}s)` : 'Keep watching'; }
     const big = airlockEl.querySelector('.dg-big');
+    const clock = airlockEl.querySelector('.dg-clock');
     const sub = airlockEl.querySelector('.dg-sub');
-    if (big) {
-      big.textContent = formatShort(state.activeMs);
-    }
+    if (big) big.textContent = formatMirrorShort(state.activeMs);
+    if (clock) clock.textContent = `${formatMirrorNow(state.nowMs)} now`;
     if (sub) {
+      const hops = state.hops > 0 ? ` · ${state.hops + 1} apps` : '';
       sub.textContent = late
-        ? `${state.reels} reels (${state.skipped} skipped under 10s), past wind-down.`
-        : `${state.reels} reels touched (${state.skipped} skipped under 10s).`;
+        ? `${state.reels} reels (${state.fastSkips} fast skips <3s${hops}), past wind-down.`
+        : `${state.reels} reels (${state.fastSkips} fast skips <3s${hops}).`;
     }
   }
 
   return {
     setConfig(next) {
       config = next;
-      if (!config.pill && config.airlockMinutes === 0 && !config.airlockAtWindDown) {
-        unmount();
-      }
+      nextAirlockMs = config.airlockMinutes > 0 ? config.airlockMinutes * 60_000 : Infinity;
+      if (!active()) unmount();
     },
     update(state) {
-      lastSitting = state.sittingId;
-      if (!state.onReel || (!config.pill && config.airlockMinutes === 0 && !config.airlockAtWindDown)) {
-        unmount();
-        return;
+      lastActiveMs = state.activeMs;
+      if (state.sittingId !== lastSitting) {
+        lastSitting = state.sittingId; lastHops = state.hops; lastStreakBand = 0; pulseUntil = 0;
+        airlockVisible = false;
+        nextAirlockMs = config.airlockMinutes > 0 ? config.airlockMinutes * 60_000 : Infinity;
       }
+      if (!state.onReel || !active()) { unmount(); return; }
       const late = isPastWindDown(state.nowMs, config.windDownMinutes);
-      renderPill(state, late);
+      renderCounter(state, late);
+      renderDoorway(state, late);
+      renderEdge(state, late);
       renderAirlock(state, late);
     },
-    destroy() {
-      unmount();
-    },
+    destroy() { win.removeEventListener('keydown', onKeyDown); unmount(); },
   };
 }

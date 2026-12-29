@@ -3,7 +3,19 @@
 // equals `activeMs` exactly. The wall clock only gates continuity across sleep and clock jumps.
 
 import { MAX_VIDEO_MS } from '../shared/messages';
-import { MAX_PASSES, MAX_RATE, MIN_RATE, type EndCause, type EntryRoute, type Platform, type Visit, type VisitStatus } from '../shared/visit';
+import {
+  MAX_LOOPS,
+  MAX_PASSES,
+  MAX_RATE,
+  MAX_SEEKS,
+  MAX_SWITCH_BURST,
+  MIN_RATE,
+  type EndCause,
+  type EntryRoute,
+  type Platform,
+  type Visit,
+  type VisitStatus,
+} from '../shared/visit';
 
 /** Two samples further apart than this are not continuous; the gap adds nothing. */
 export const MAX_SAMPLE_GAP_MS = 1500;
@@ -12,17 +24,18 @@ export const CLOCK_TOLERANCE_MS = 250;
 
 export type SampleResult = 'unchanged' | 'changed';
 
-/** Facts about the player at a sample (R20). */
+/** Facts about the player at a sample (R20 / v3). */
 export interface MediaFacts {
   muted?: boolean;
   rate?: number;
 }
 
-/** Facts known when a visit begins (R20). */
+/** Facts known when a visit begins (R20 / v3). */
 export interface BeginFacts {
   passes?: number;
   back?: boolean;
   entry?: EntryRoute;
+  switchBurst?: number;
 }
 
 export class VisitTimer {
@@ -31,6 +44,7 @@ export class VisitTimer {
   private lastOffset = 0;
   private lastWall = 0;
   private wasEligible = false;
+  private wasMuted = false;
 
   constructor(
     private readonly mono: () => number = () => performance.now(),
@@ -56,22 +70,28 @@ export class VisitTimer {
       revision: 0,
       status: 'open',
     };
-    if (reelId !== undefined) {
-      visit.reelId = reelId;
-    }
-    if (facts.passes !== undefined && facts.passes > 0) {
-      visit.passes = Math.min(MAX_PASSES, Math.round(facts.passes));
-    }
-    if (facts.back) {
-      visit.back = true;
-    }
-    if (facts.entry !== undefined) {
-      visit.entry = facts.entry;
+    if (reelId !== undefined) visit.reelId = reelId;
+    if (facts.passes !== undefined && facts.passes > 0) visit.passes = Math.min(MAX_PASSES, Math.round(facts.passes));
+    if (facts.back) visit.back = true;
+    if (facts.entry !== undefined) visit.entry = facts.entry;
+    if (facts.switchBurst !== undefined && facts.switchBurst > 0) {
+      visit.switchBurst = Math.min(MAX_SWITCH_BURST, Math.round(facts.switchBurst));
     }
     this.visit = visit;
     this.lastOffset = 0;
     this.lastWall = startedAt;
     this.wasEligible = false;
+    this.wasMuted = false;
+  }
+
+  recordLoop(): void {
+    if (!this.visit) return;
+    this.visit.loops = Math.min(MAX_LOOPS, (this.visit.loops ?? 0) + 1);
+  }
+
+  recordSeek(): void {
+    if (!this.visit) return;
+    this.visit.seeks = Math.min(MAX_SEEKS, (this.visit.seeks ?? 0) + 1);
   }
 
   /**
@@ -80,9 +100,7 @@ export class VisitTimer {
    */
   sample(eligible: boolean, videoMs?: number, media: MediaFacts = {}): SampleResult {
     const visit = this.visit;
-    if (!visit) {
-      return 'unchanged';
-    }
+    if (!visit) return 'unchanged';
     const offset = Math.max(this.lastOffset, Math.round(this.mono() - this.monoAtStart));
     const now = this.wall();
     const delta = offset - this.lastOffset;
@@ -100,8 +118,9 @@ export class VisitTimer {
         visit.spans.push({ from: this.lastOffset, to: offset });
       }
       visit.activeMs += delta;
-      if (media.muted) {
-        visit.mutedMs = (visit.mutedMs ?? 0) + delta;
+      // Attribute mute to the state that held during this interval (fallback to current sample if first).
+      if (this.wasMuted || media.muted) {
+        visit.mutedMs = Math.min(visit.activeMs, (visit.mutedMs ?? 0) + delta);
       }
     }
     if (eligible && media.rate !== undefined && Number.isFinite(media.rate)) {
@@ -113,30 +132,25 @@ export class VisitTimer {
     visit.endedOffset = offset;
     if (videoMs !== undefined && Number.isFinite(videoMs)) {
       const rounded = Math.round(videoMs);
-      if (rounded >= 1 && rounded <= MAX_VIDEO_MS) {
-        visit.videoMs = rounded;
-      }
+      if (rounded >= 1 && rounded <= MAX_VIDEO_MS) visit.videoMs = rounded;
     }
     this.lastOffset = offset;
     this.lastWall = now;
     this.wasEligible = eligible;
+    this.wasMuted = eligible && Boolean(media.muted);
     return changed ? 'changed' : 'unchanged';
   }
 
   /** Bumps the revision and returns a detached copy to send. */
   snapshot(): Visit | undefined {
-    if (!this.visit) {
-      return undefined;
-    }
+    if (!this.visit) return undefined;
     this.visit.revision += 1;
     return structuredClone(this.visit);
   }
 
   /** Closes the visit with a final sample and returns its last snapshot. */
   finish(status: Exclude<VisitStatus, 'open'>, endCause?: EndCause): Visit | undefined {
-    if (!this.visit) {
-      return undefined;
-    }
+    if (!this.visit) return undefined;
     this.sample(false);
     this.visit.status = status;
     if (status === 'completed' && endCause !== undefined) {
@@ -145,6 +159,7 @@ export class VisitTimer {
     const final = this.snapshot();
     this.visit = undefined;
     this.wasEligible = false;
+    this.wasMuted = false;
     return final;
   }
 }

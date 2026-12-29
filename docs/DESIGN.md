@@ -1,43 +1,32 @@
 # Visual rules
 
-Direction: **strip chart**. The 24-hour strip is the instrument; everything else is a label on it.
+Direction: **The Weight Canvas**. Proportional sitting mass (`Weight`) and true daytime rhythm (`24h Clock`) carry the entire story without dashboard card clutter.
 
 ## Layout
 
-- Popup: **540 × 580**, no scroll, no tabs. Header, 24-cell hour line, two lead tiles (active time, reels), six tiles, offline line, "Open app". Dialogs on Radix inside the box.
-- App: inset panel on the page background; fixed sidebar 248 px with 40 px items, collapsible to a 64 px icon rail with tooltips (trigger in the top bar, `Ctrl+B`); account block at its foot after Kokonut UI's profile dropdown (theme, settings, export, keys); breadcrumb in the top bar; the panel scrolls in a Radix scroll area with a thin rounded thumb, the sidebar never moves; the evidence drawer floats inset on the right, 440 px, non-modal.
-- Numerals in IBM Plex Mono (`--font-numbers`), words in IBM Plex Sans; both fall back to system faces, no network fonts.
-- History page: toolbar (brand, range, date stepping, theme, the two export buttons); Day shows one tall strip; 7 and 30 days show one 44 px strip per day on a shared scale with a total per row; totals under the strips.
-- Numbers right-aligned with tabular figures; widths never jitter.
-- Controls ≥ 32 px tall; segmented choices use `aria-pressed`.
+- **Popup:** `460 × 500`, zero scroll, zero tabs. Header (`Today` + `Weight`/`24h` toggle + date/clock), giant figure + 1-line summary, compact ribbon + selected sitting bar, balanced 2×2 borderless readings, 7-day mini-ribbons, `"Open app →"`.
+- **App:** Whisper-quiet top bar (`DoomGauge` · `Today` / `Sittings` / `Trends` / `Settings` · date step + `Quiet` + `Dark/Light`), zero sidebar, zero card borders, zero pill badges. Max width `1200px`.
+- **Typography:** Local variable fonts only (`public/fonts/golos-text.woff2` for prose, `public/fonts/spline-sans-mono.woff2` for tabular numerals); zero network font requests.
+- **Quiet / Headache lens (`Q`):** Sets `data-quiet="true"` on `:root`, softening saturation peaks and hiding secondary columns for photophobia / low-capacity days.
 
 ## Color
 
-- Tokens: `src/ui/styles/tokens.css`, both themes, the only source.
+- Tokens live exclusively in `src/ui/styles/tokens.css` (matte soot dark `#0b0c0e`, cool overcast silver light `#eceef2`).
 
 | Role | Meaning |
 | --- | --- |
-| `--bg` / `--surface` / `--raised` | Structure |
-| `--platform-youtube` / `-instagram` / `-facebook` | The visual map; also chart fills |
-| `--run` | Anything about runs: counts, gaps, run markers, arcs |
-| `--night` / `--night-tint` | The night window, 18:00 to 06:00, and its band |
-| `--accent` | Focus ring, Retry |
-| `--danger` | Saving-issue dot only |
-| `--ink-1…7` | Density cells, ending classes, placeholder shapes |
+| `--watched` / `--skipped` | Settled playback vs. `<3s` fast skips |
+| `--pull-watched` / `--pull-skipped` | Deep pulls (`≥15m` or personal `p75` ruler) |
+| `--bedtime` | Past personal wind-down cutoff (`Off` or `22:00..04:00`) |
+| `--platform-youtube` / `-instagram` / `-facebook` | Platform map in Trends |
+| `data-quiet="true"` | Desaturated matte slate/ochre overrides for headache days |
 
-- No glow, gradients, shadows or hover effects on passive elements.
-- Motion, all in `src/ui/motion.tsx` and the glyphs. One load sequence per page: sections, tiles and rows reveal in order (45 ms apart); numbers count in; arcs draw; bars grow from their base; dots slide to their place; hour cells light left to right. Skeletons hold the layout while records load. Controls respond: hover lifts a tile 1 px and shifts its border, press scales to 0.975, focus shows the ring. Dialogs fade and scale in over 150 ms and their rows stagger 50 ms. Data changes ease over 300 to 550 ms, never jump. `prefers-reduced-motion` removes transform motion and keeps fades.
-- Pages are fluid: two columns at phone width, three at tablet, five at desktop for glyph rows; tracks and bars are percentages of their container.
-- Text ≥ 4.5:1; controls and focus ≥ 3:1 in both themes.
+- Hand-written SVG charts and hairline borders; zero glow, gradients, or floating shadows.
+- Transitions stay 150–300 ms and are disabled under `prefers-reduced-motion`. Nothing animates on its own.
 
 ## Copy and states
 
-- All strings in `src/ui/copy.ts`. Facts, plain verbs, no judgement words, no all-caps labels.
-- Loading, empty, error (one Retry) and saving-issue states each have one `Notice` form.
-- Unknown is unknown; zero is a valid value.
+- Active UI strings live in `src/ui/copy.ts`. Plain factual verbs, zero praise/guilt/scores.
+- Missing browser coverage is labeled honestly via `uptime` coverage — never disguised as zero.
 
-## Reference
-
-- Approved mockups: canvas "DoomGauge v2 directions", direction C boards; review and popup boards `D-review-full-dark`, `D-popup-lines-dark`, `D-review-day`.
-
-[Cognitive preferences](PSYCHOLOGY.md) · [Requirements](../.spec/doom-gauge-v2/spec.md)
+[Cognitive preferences](PSYCHOLOGY.md)

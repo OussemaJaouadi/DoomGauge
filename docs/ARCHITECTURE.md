@@ -2,14 +2,13 @@
 
 ```mermaid
 flowchart LR
-  Page["Reel page"] --> Collector["Collector (content script)"]
-  Collector -->|"visit:save, focus:check"| Worker["Background worker"]
+  Page["Reel page"] --> Collector["Collector + Closed Shadow Mirror"]
+  Collector -->|"visit:save, focus:check, mirror:leave"| Worker["Background worker"]
+  Worker -->|"mirror:changed, live sitting ACK"| Collector
   Worker <--> DB[("IndexedDB doomgauge-v2")]
-  Popup["Popup"] -->|"activity:query, visits:query"| Worker
-  App["App (app.html)"] -->|"visits:query, uptime:query"| Worker
-  Worker -->|"activity:changed"| Popup
-  Worker -->|"activity:changed"| App
-  Mode{"WXT_DATA_MODE=fixtures"} -.->|"#activity alias"| Fixtures["Generated rollups"]
+  Popup["Popup (460×500)"] <-->|"#activity"| Worker
+  App["App (4 views)"] <-->|"#activity"| Worker
+  Mode{"WXT_DATA_MODE=fixtures"} -.->|"#activity alias"| Fixtures["Generated data"]
   Fixtures -.-> Popup
   Fixtures -.-> App
 ```
@@ -18,20 +17,17 @@ flowchart LR
 
 | Process | Owns | Never does |
 | --- | --- | --- |
-| Collector | Detection, playback gate, visit timer, outbox | Storage, network |
-| Worker | Sender checks, validation, IndexedDB, rollups, maintenance | DOM |
-| Pages | Reading rollups and visits, analysis (runs, baselines), theme, export | Writes to activity data |
+| Collector | Detection, playback gate, `VisitTimer`, outbox, opt-in closed Shadow DOM Reel Mirror | Storage, network, reading other tabs |
+| Worker | Sender checks, validation, IndexedDB (`visits`, `rollups`, `meta`), unified cross-platform sitting spine, opaque `tabId`-only focus kinematics, import/delete, optional quiet toolbar cue | DOM, reading tab URLs/titles |
+| Pages | Reading activity/config/markers/stats, pure analysis (`src/ui/analysis/`), Weight Canvas views, local JSON/Markdown export & import | Direct IndexedDB access, network requests |
 
 ## Data flow
 
-- Collector samples every 500 ms and on media, visibility, focus and route events. A visit starts on the first eligible sample.
-- Snapshots go to the worker on start, on eligibility change, every 2 s while counting, on hidden or blur, and `completed` on page hide.
-- The worker validates the sender and payload, checks ownership and revision, writes the visit and moves rollup contributions in one transaction, then acknowledges with the tab's focus state.
-- Pages read `DayRollup` rows for a date range and refresh when the worker reports an overlapping change or the page becomes visible.
-- The popup reads today plus 28 days of visits and derives sessions, gaps, pace, night share, endings and the offline window in the page; the app reads the range plus its baseline windows once per route. Pure functions in `src/ui/analysis/`; settings (session gap, night window) come from extension-origin localStorage.
-- The worker records uptime windows in `meta` (alive ticks joined when < 20 min apart); pages use them as coverage: a follow-up window or a night the browser did not witness is unavailable, not zero.
-- Visit shape 2 adds optional collector facts: passes, back, entry route, end cause, playback rate, muted time. Old visits read as unknown.
-- The visit export pages through the `visits` store 2000 at a time in `(startedAt, id)` order; the worker strips `tabId`, `documentId` and `receivedAt` before answering.
+- **Permissions:** `alarms` only, plus host permissions strictly on `www.youtube.com`, `www.instagram.com`, and `www.facebook.com`. Zero `tabs`, `history`, `storage`, or network permissions.
+- **Collection:** Collector samples every 500 ms and on media/visibility/focus/route events, recording `Visit` facts (`passes`, `back`, SPA `entry`, `endCause`, `rate`, effective `mutedMs`, `loops`, `seeks`).
+- **Unified Sitting Spine & Opaque Context:** The service worker tracks `tabId`-only focus switches (zero URLs/titles) for `switchBurst`, `returnedSameTab`, and Safe Exit (`previous-tab`), and returns live cross-platform sitting totals (`YT → IG → FB`) piggybacked on `visit:save` / `focus:check` ACKs.
+- **Single-source config:** `MirrorConfig` (including `windDownMinutes` and `sessionGapMs`) and `DayMarkers` live in IndexedDB `meta`; updates broadcast `mirror:changed` to open tabs immediately.
+- **Data ownership:** `visits:import` validates via `parseArchivedVisit`, merges idempotently by `id`, and rebuilds affected rollups; `visits:delete` removes a sitting's visits and rebuilds rollups.
 
 ## Storage
 
@@ -39,9 +35,6 @@ flowchart LR
 | --- | --- | --- | --- |
 | `visits` | `id` | `by_status`, `by_startedAt` | forever |
 | `rollups` | `[date, platform]` | — | forever |
-| `meta` | out-of-line | — | schema version, uptime windows |
+| `meta` | out-of-line | — | schema version, uptime windows, mirror config, day markers, last export timestamp |
 
-- One connection per worker lifetime; readwrite transactions use strict durability and resolve on commit.
-- Recovery: tab closed → open visits with a checkpoint in the last 5 s become `completed`, older ones `interrupted`; a 15-minute alarm interrupts visits idle for 60 s. Nothing is deleted. Browser downtime is never counted.
-
-[Requirements](../.spec/doom-gauge-v2/spec.md) · [Design](../.spec/doom-gauge-v2/design.md)
+- Strict-durability transactions; tab recovery on close (`≤5s` → `completed`, else `interrupted`); 5-minute alarm sweeps stale open visits (`>60s`).

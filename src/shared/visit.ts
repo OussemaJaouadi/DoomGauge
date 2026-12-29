@@ -17,6 +17,9 @@ export type EntryRoute = (typeof ENTRY_ROUTES)[number];
 export const END_CAUSES = ['next', 'ended', 'closed', 'left'] as const;
 export type EndCause = (typeof END_CAUSES)[number];
 export const MAX_PASSES = 10_000;
+export const MAX_LOOPS = 1_000;
+export const MAX_SEEKS = 1_000;
+export const MAX_SWITCH_BURST = 500;
 export const MAX_RATE = 16;
 export const MIN_RATE = 0.25;
 
@@ -49,14 +52,22 @@ export interface Visit {
   passes?: number;
   /** The route id equals the reel of the visit before the previous one: a scroll back. */
   back?: boolean;
-  /** Set on the first visit after a page load only. */
+  /** Set on the first visit of a sitting when the referrer/SPA route category is known. */
   entry?: EntryRoute;
   /** Set when the visit completes. */
   endCause?: EndCause;
   /** Highest playback rate seen while counting. */
   rate?: number;
-  /** Active ms while the video was muted; never above `activeMs`. */
+  /** Active ms while the video was muted (or volume === 0); never above `activeMs`. */
   mutedMs?: number;
+  /** Detected playback wrap-arounds on the active video element (v3). */
+  loops?: number;
+  /** Manual seeking events on the active video element (v3). */
+  seeks?: number;
+  /** Opaque non-reel tab activations in the 2 min before this sitting began; zero URLs (v3). */
+  switchBurst?: number;
+  /** Whether focus returned to the originating non-reel tab after this sitting ended; zero URLs (v3). */
+  returnedSameTab?: boolean;
 }
 
 /** Background-only envelope. Never leaves the service worker. */

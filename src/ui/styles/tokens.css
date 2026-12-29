@@ -158,3 +158,22 @@
 :root[data-theme='light'] {
   color-scheme: light;
 }
+
+/* Quiet / Headache Lens (Q) — drops saturation peaks and harsh contrast for photophobia days. */
+:root[data-quiet='true'] {
+  --pull-watched: #5f6f8a;
+  --pull-skipped: #9aa3b2;
+  --bedtime: #9e6b6b;
+  --night: #9e6b6b;
+  --run: #5f6f8a;
+  --accent: #5f6f8a;
+}
+
+:root[data-quiet='true'][data-theme='dark'] {
+  --bg: #101215;
+  --text: #cfd5dd;
+  --watched: #a6b0bd;
+  --pull-watched: #7b8fad;
+  --pull-skipped: #2b3545;
+  --bedtime: #b07a7a;
+}

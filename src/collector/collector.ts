@@ -6,10 +6,17 @@ import { findReel, type ReelCandidate, type Viewport } from './detector';
 import { createReelMirror } from './mirror';
 import { Outbox } from './outbox';
 import { VisitTimer } from './visitTimer';
-import { failure, isResponse, type Request, type Response } from '../shared/messages';
-import { parseMirrorConfig } from '../shared/mirror';
+import {
+  failure,
+  isResponse,
+  type LiveSittingSnapshot,
+  type Request,
+  type Response,
+} from '../shared/messages';
+import { messageType } from '../shared/parseRequest';
+import { DEFAULT_MIRROR_CONFIG, parseMirrorConfig, type ExitMode, type MirrorConfig } from '../shared/mirror';
 import { platformForUrl, reelIdFromUrl } from '../shared/platforms';
-import type { EndCause, EntryRoute, Platform, VisitStatus } from '../shared/visit';
+import { QUICK_SKIP_MS, type EndCause, type EntryRoute, type Platform, type VisitStatus } from '../shared/visit';
 
 export const SAMPLE_MS = 500;
 /** Periodic snapshot while playback counts. */
@@ -22,9 +29,7 @@ export const FOCUS_RECHECK_MS = 2000;
 export const SEND_TIMEOUT_MS = 3000;
 /** Playback whose `currentTime` has not moved for this long is treated as buffering. */
 const STALL_MS = 1000;
-const MIRROR_GAP_MS = 180_000;
 const MIRROR_REFRESH_MS = 5 * 60_000;
-const MIRROR_SKIP_MS = 10_000;
 
 /** Referrer host category (R20): same platform is the feed, none is a link, anything else external. */
 export function entryRouteFor(platform: Platform, referrer: string): EntryRoute {
@@ -52,6 +57,7 @@ export interface CollectorEnvironment {
   MutationObserver: typeof MutationObserver;
   IntersectionObserver: typeof IntersectionObserver;
   isVideo: (node: unknown) => node is HTMLVideoElement;
+  onMirrorChanged?: (listener: (config: MirrorConfig) => void) => () => void;
 }
 
 export function browserEnvironment(): CollectorEnvironment {
@@ -69,6 +75,18 @@ export function browserEnvironment(): CollectorEnvironment {
     MutationObserver,
     IntersectionObserver,
     isVideo: (node): node is HTMLVideoElement => node instanceof HTMLVideoElement,
+    onMirrorChanged: (listener) => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) {
+        return () => undefined;
+      }
+      const handler = (message: unknown, sender: chrome.runtime.MessageSender) => {
+        if (sender.id !== chrome.runtime.id || sender.tab || messageType(message) !== 'mirror:changed') return;
+        const parsed = parseMirrorConfig((message as { config?: unknown }).config);
+        if (parsed) listener(parsed);
+      };
+      chrome.runtime.onMessage.addListener(handler);
+      return () => chrome.runtime.onMessage.removeListener(handler);
+    },
   };
 }
 
@@ -119,14 +137,29 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
 
   // Media state.
   const buffering = new WeakSet<HTMLVideoElement>();
-  const mirror = createReelMirror(platform, doc, env.window);
+  let mirrorConfig: MirrorConfig = { ...DEFAULT_MIRROR_CONFIG };
+  const handleLeave = (exitMode: ExitMode) => {
+    void sendWithTimeout(env, { type: 'mirror:leave', exitMode }).then((response) => {
+      if (response.ok && 'action' in response && (response.action === 'blank' || response.action === 'fallback-blank')) {
+        env.window.location.href = 'about:blank';
+      }
+    });
+  };
+  const mirror = createReelMirror(doc, env.window, handleLeave);
   let sittingId = 0;
   let sittingBaseMs = 0;
   let sittingReels = 0;
-  let sittingSkipped = 0;
+  let sittingFastSkips = 0;
+  let sittingFastStreak = 0;
   let sittingLastWall = 0;
+  let swSitting: LiveSittingSnapshot | undefined;
   let lastMirrorFetch = -Infinity;
   let mirrorFetchBusy = false;
+
+  const unsubscribeMirror = env.onMirrorChanged?.((next) => {
+    mirrorConfig = next;
+    mirror.setConfig(next);
+  });
 
   function refreshMirrorConfig(): void {
     const monoNow = env.mono();
@@ -140,16 +173,18 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       if (!stopped && response.ok && 'config' in response) {
         const parsed = parseMirrorConfig(response.config);
         if (parsed) {
+          mirrorConfig = parsed;
           mirror.setConfig(parsed);
         }
       }
     });
   }
   let progress: { video: HTMLVideoElement; time: number; at: number } | undefined;
+  let loopTrack: { video: HTMLVideoElement; time: number } | undefined;
 
-  // Shape 2 facts (R20): the first visit after this page load carries the entry route; a route
-  // that never produced a visit is a pass; the reel before the previous visit marks a scroll back.
+  // Shape 2/3 facts: entry route captured both on page load and on SPA re-entry from non-reel routes.
   let entry: EntryRoute | undefined = entryRouteFor(platform, doc.referrer ?? '');
+  let wasOffReel = false;
   let lastRouteId: string | undefined;
   let pendingRoute: string | undefined;
   let passes = 0;
@@ -158,7 +193,10 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
 
   const outbox = new Outbox(
     (visit, droppedSinceAck) => sendWithTimeout(env, { type: 'visit:save', visit, droppedSinceAck }),
-    (ack) => grantLease(ack.focused),
+    (ack) => {
+      grantLease(ack.focused);
+      if (ack.sitting) swSitting = ack.sitting;
+    },
     env.wall,
   );
 
@@ -184,6 +222,9 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
         return;
       }
       grantLease(response.focused);
+      if ('sitting' in response && response.sitting) {
+        swSitting = response.sitting;
+      }
       tick();
     });
   }
@@ -262,10 +303,14 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       return;
     }
     sittingBaseMs += final.activeMs;
-    if (final.activeMs < MIRROR_SKIP_MS) {
-      sittingSkipped += 1;
+    if (final.activeMs < QUICK_SKIP_MS) {
+      sittingFastSkips += 1;
+      sittingFastStreak += 1;
+    } else {
+      sittingFastStreak = 0;
     }
     sittingLastWall = env.wall();
+    loopTrack = undefined;
     recentReels.unshift(final.reelId);
     recentReels.length = Math.min(recentReels.length, 2);
     endedSeen = false;
@@ -312,6 +357,12 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     }
     const routeId = currentRouteId();
     setObserving(routeId !== undefined);
+    if (routeId === undefined) {
+      wasOffReel = true;
+    } else if (wasOffReel) {
+      if (entry === undefined) entry = 'feed';
+      wasOffReel = false;
+    }
     if (routeId !== lastRouteId) {
       if (pendingRoute !== undefined) {
         passes += 1;
@@ -326,16 +377,21 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     const candidate: ReelCandidate | undefined = routeId ? findReel(platform, doc, env.viewport()) : undefined;
     if (!candidate) {
       progress = undefined;
+      loopTrack = undefined;
       if (timer.current && timer.sample(false) === 'changed') {
         snapshotSoon();
       }
       mirror.update({
         onReel: routeId !== undefined,
-        activeMs: sittingBaseMs + (timer.current?.activeMs ?? 0),
-        reels: sittingReels,
-        skipped: sittingSkipped,
+        activeMs: Math.max(swSitting?.activeMs ?? 0, sittingBaseMs + (timer.current?.activeMs ?? 0)),
+        reels: Math.max(swSitting?.reels ?? 0, sittingReels),
+        fastSkips: Math.max(swSitting?.fastSkips ?? 0, sittingFastSkips),
+        fastSkipStreak: Math.max(swSitting?.fastSkipStreak ?? 0, sittingFastStreak),
+        hops: swSitting?.hops ?? 0,
+        muted: false,
+        reboundMs: swSitting?.reboundMs,
         nowMs: env.wall(),
-        sittingId,
+        sittingId: swSitting?.sittingId ?? sittingId,
       });
       flushIfReady();
       return;
@@ -346,11 +402,12 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     }
     if (!timer.current && counts) {
       const nowWall = env.wall();
-      if (sittingLastWall === 0 || nowWall - sittingLastWall > MIRROR_GAP_MS) {
+      if (sittingLastWall === 0 || nowWall - sittingLastWall > mirrorConfig.sessionGapMs) {
         sittingId += 1;
         sittingBaseMs = 0;
         sittingReels = 0;
-        sittingSkipped = 0;
+        sittingFastSkips = 0;
+        sittingFastStreak = 0;
       }
       sittingReels += 1;
       sittingLastWall = nowWall;
@@ -370,7 +427,18 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       if (candidate.video.ended) {
         endedSeen = true;
       }
-      const result = timer.sample(counts, durationMs(candidate.video), { muted: candidate.video.muted, rate: candidate.video.playbackRate });
+      const dur = durationMs(candidate.video);
+      const curTime = candidate.video.currentTime;
+      if (counts && dur && Number.isFinite(curTime)) {
+        const durSec = dur / 1000;
+        if (loopTrack && loopTrack.video === candidate.video && !candidate.video.seeking
+          && loopTrack.time > durSec * 0.8 && curTime < durSec * 0.2) {
+          timer.recordLoop();
+        }
+        loopTrack = { video: candidate.video, time: curTime };
+      }
+      const effectiveMuted = candidate.video.muted || candidate.video.volume === 0;
+      const result = timer.sample(counts, dur, { muted: effectiveMuted, rate: candidate.video.playbackRate });
       if (timer.current.revision === 0) {
         snapshotNow();
       } else if (result === 'changed') {
@@ -381,11 +449,15 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       sittingLastWall = env.wall();
       mirror.update({
         onReel: true,
-        activeMs: sittingBaseMs + timer.current.activeMs,
-        reels: sittingReels,
-        skipped: sittingSkipped,
+        activeMs: Math.max(swSitting?.activeMs ?? 0, sittingBaseMs + timer.current.activeMs),
+        reels: Math.max(swSitting?.reels ?? 0, sittingReels),
+        fastSkips: Math.max(swSitting?.fastSkips ?? 0, sittingFastSkips),
+        fastSkipStreak: Math.max(swSitting?.fastSkipStreak ?? 0, sittingFastStreak),
+        hops: swSitting?.hops ?? 0,
+        muted: effectiveMuted,
+        reboundMs: swSitting?.reboundMs,
         nowMs: sittingLastWall,
-        sittingId,
+        sittingId: swSitting?.sittingId ?? sittingId,
       });
     }
     flushIfReady();
@@ -405,6 +477,9 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       }
       if (event.type === 'playing' || event.type === 'seeked') {
         buffering.delete(target);
+      }
+      if (event.type === 'seeking' && timer.current) {
+        timer.recordSeek();
       }
     }
     if (!observing && !timer.current && currentRouteId() === undefined) {
@@ -524,6 +599,7 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     cancelTransition();
     env.clearInterval(interval);
     setObserving(false);
+    unsubscribeMirror?.();
     mirror.destroy();
     for (const [target, name, listener, capture] of subscriptions) {
       target.removeEventListener(name, listener, capture);

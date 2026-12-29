@@ -1,98 +1,89 @@
-// DoomGauge App — The Weight Canvas. One whisper-quiet top bar, 4 calm views (Today, Sittings,
-// Trends, Settings), zero sidebar, zero cards, zero pill badges, zero fake Account widget.
+// DoomGauge App — The Weight Canvas v3. One whisper-quiet top bar, 4 calm views, Quiet/Headache
+// lens (Q), keyboard navigation, single-source config, Day Markers, and live refresh on Today.
 
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { deleteVisits } from '#activity';
+import { DEEP_PULL_MS } from '../shared/mirror';
 import { addDays, localDateKey } from '../shared/time';
+import { buildWeekdayBaseline, personalCircadianAnchor, personalSittingThreshold } from './analysis/baselines';
 import { buildRuns } from './analysis/runs';
-import { buildDayWeight, buildWeekWeights } from './analysis/weight';
-import { recordedDays } from './analysis/weeks';
+import { buildDayWeight, buildWeekWeights, groupRunsByDate } from './analysis/weight';
 import { copy } from './copy';
 import { formatDayShort } from './format';
 import { cn } from './lib/cn';
 import { MotionProvider } from './motion';
 import { Notice } from './Notice';
 import { useTheme } from './ThemeSwitch';
+import { useActivity } from './useActivity';
 import { useVisits } from './useVisits';
 import { SettingsPage } from './app/pages/Settings';
 import { SittingsPage } from './app/pages/Sittings';
 import { TodayPage } from './app/pages/Today';
 import { TrendsPage } from './app/pages/Trends';
 import { buildHash, navigate, PAGES, useRoute, type Page } from './app/router';
-import { useMirrorConfig, useSettings } from './app/useSettings';
+import { useAppKeyboard } from './app/useKeyboard';
+import { useDayMarkers, useMirrorConfig, useSettings, useStoreStats } from './app/useSettings';
 
-const NAV_LABELS: Record<Page, string> = {
-  today: 'Today',
-  sittings: 'Sittings',
-  trends: 'Trends',
-  settings: 'Settings',
-};
+const NAV_LABELS: Record<Page, string> = { today: 'Today', sittings: 'Sittings', trends: 'Trends', settings: 'Settings' };
 
 export function App() {
   const [settings, updateSettings] = useSettings();
-  const mirror = useMirrorConfig();
+  const mirror = useMirrorConfig(updateSettings);
+  const dayMarkers = useDayMarkers();
+  const storeStats = useStoreStats();
   const [theme, setTheme] = useTheme();
+  const [selectedSittingId, setSelectedSittingId] = useState<string | undefined>(undefined);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
   const route = useRoute(settings.openOn);
   const today = localDateKey(Date.now());
   const anchorDate = route.date && route.date <= today ? route.date : today;
+  const fetchRange = useMemo(() => ({ fromDate: addDays(anchorDate, -89), toDate: anchorDate }), [anchorDate]);
 
-  // Fetch up to 90 days ending at anchorDate (well inside MAX_QUERY_DAYS = 400).
-  const fetchRange = useMemo(
-    () => ({ fromDate: addDays(anchorDate, -89), toDate: anchorDate }),
-    [anchorDate],
-  );
-  const read = useVisits(fetchRange, false);
+  const read = useVisits(fetchRange, anchorDate === today);
+  const todayActivity = useActivity({ fromDate: today, toDate: today });
+  const savingIssues = todayActivity.data?.savingIssues ?? 0;
 
-  const allRuns = useMemo(
-    () => (read.visits ? buildRuns(read.visits, settings.sessionGapMs) : []),
-    [read.visits, settings.sessionGapMs],
-  );
-  const dayWeight = useMemo(
-    () => buildDayWeight(allRuns, anchorDate, settings.windDownMinutes),
-    [allRuns, anchorDate, settings.windDownMinutes],
-  );
-  const weekWeights = useMemo(
-    () => buildWeekWeights(allRuns, anchorDate, settings.windDownMinutes),
-    [allRuns, anchorDate, settings.windDownMinutes],
-  );
-  const daysRecorded = useMemo(() => (read.visits ? recordedDays(read.visits) : 0), [read.visits]);
+  const allRuns = useMemo(() => (read.visits ? buildRuns(read.visits, mirror.config.sessionGapMs) : []), [read.visits, mirror.config.sessionGapMs]);
+  const runsByDate = useMemo(() => groupRunsByDate(allRuns), [allRuns]);
+  const personalPullMs = useMemo(() => personalSittingThreshold(allRuns), [allRuns]);
+  const pullThresholdMs = settings.personalRuler && personalPullMs ? personalPullMs : DEEP_PULL_MS;
 
-  const stepDay = (delta: -1 | 1) => {
+  const dayWeight = useMemo(() => buildDayWeight(runsByDate, anchorDate, mirror.config.windDownMinutes, pullThresholdMs), [runsByDate, anchorDate, mirror.config.windDownMinutes, pullThresholdMs]);
+  const weekWeights = useMemo(() => buildWeekWeights(runsByDate, anchorDate, mirror.config.windDownMinutes, pullThresholdMs), [runsByDate, anchorDate, mirror.config.windDownMinutes, pullThresholdMs]);
+  const baseline = useMemo(() => buildWeekdayBaseline(allRuns, anchorDate), [allRuns, anchorDate]);
+  const circadian = useMemo(() => personalCircadianAnchor(allRuns, anchorDate, dayWeight.lastReelEnd), [allRuns, anchorDate, dayWeight.lastReelEnd]);
+
+  useEffect(() => { setSelectedSittingId(undefined); }, [anchorDate]);
+
+  const stepDay = useCallback((delta: -1 | 1) => {
     const next = addDays(anchorDate, delta);
-    if (next > today) {
-      return;
-    }
-    navigate({ ...route, date: next === today ? undefined : next });
-  };
+    if (next <= today) navigate({ ...route, date: next === today ? undefined : next });
+  }, [anchorDate, today, route]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
-      if (event.key === '[') {
-        stepDay(-1);
-        return;
-      }
-      if (event.key === ']') {
-        stepDay(1);
-        return;
-      }
-      const index = Number(event.key);
-      if (Number.isInteger(index) && index >= 1 && index <= PAGES.length) {
-        navigate({ ...route, page: PAGES[index - 1]! });
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
+  const stepSitting = useCallback((delta: -1 | 1) => {
+    if (route.page !== 'today' || dayWeight.sittings.length === 0) return;
+    const ids = dayWeight.sittings.map((s) => s.run.id);
+    const currentId = selectedSittingId ?? dayWeight.longestPull?.run.id ?? ids[ids.length - 1]!;
+    const idx = Math.max(0, ids.indexOf(currentId));
+    setSelectedSittingId(ids[Math.max(0, Math.min(ids.length - 1, idx + delta))]);
+  }, [route.page, dayWeight, selectedSittingId]);
+
+  const onToday = useCallback(() => navigate({ ...route, date: undefined }), [route]);
+  const onPage = useCallback((page: Page) => navigate({ ...route, page }), [route]);
+  const onToggleQuiet = useCallback(() => updateSettings({ quietMode: !settings.quietMode }), [settings.quietMode, updateSettings]);
+  const onToggleHelp = useCallback(() => setShowShortcuts((v) => !v), []);
+  const onEscape = useCallback(() => setShowShortcuts(false), []);
+  useAppKeyboard({ onStepDay: stepDay, onStepSitting: stepSitting, onToday, onPage, onToggleQuiet, onToggleHelp, onEscape });
+
+  const handleDeleteSitting = useCallback(async (ids: string[]) => {
+    await deleteVisits(ids);
+    read.retry();
+    storeStats.refresh();
+  }, [read, storeStats]);
 
   const isDark = theme === 'dark' || (theme === 'system' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
 
   return (
     <MotionProvider>
@@ -102,7 +93,6 @@ export function App() {
             <a href={buildHash({ page: 'today', rangeKind: '7d' })} className="justify-self-start text-[15px] font-semibold tracking-tight text-foreground no-underline">
               DoomGauge
             </a>
-
             <nav className="flex items-center gap-7" aria-label={copy.pageGroup}>
               {PAGES.map((page) => {
                 const active = route.page === page;
@@ -121,18 +111,27 @@ export function App() {
                 );
               })}
             </nav>
-
-            <div className="flex items-center justify-self-end gap-5 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-2 font-mono">
+            <div className="flex items-center justify-self-end gap-4 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 font-mono">
                 <button type="button" onClick={() => stepDay(-1)} aria-label={copy.previous} className="cursor-pointer px-1 hover:text-foreground">‹</button>
                 <span className="min-w-[82px] text-center text-foreground">{formatDayShort(anchorDate)}</span>
                 <button type="button" onClick={() => stepDay(1)} disabled={anchorDate >= today} aria-label={copy.next} className="cursor-pointer px-1 hover:text-foreground disabled:opacity-30">›</button>
               </span>
-              <button type="button" onClick={toggleTheme} className="cursor-pointer transition-colors hover:text-foreground motion-reduce:transition-none">
+              <button type="button" onClick={onToggleQuiet} aria-pressed={settings.quietMode} title="Quiet / low-contrast lens (Q)" className={cn('cursor-pointer transition-colors hover:text-foreground motion-reduce:transition-none', settings.quietMode && 'font-medium text-foreground underline underline-offset-4')}>
+                Quiet
+              </button>
+              <button type="button" onClick={() => setTheme(isDark ? 'light' : 'dark')} className="cursor-pointer transition-colors hover:text-foreground motion-reduce:transition-none">
                 {isDark ? 'Light' : 'Dark'}
               </button>
             </div>
           </header>
+
+          {showShortcuts ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-y py-2 font-mono text-[11px] text-muted-foreground">
+              <span>1–4 views · [ ] prev/next day · t today · ← → step sittings · q quiet mode · ? close</span>
+              <button type="button" onClick={onEscape} className="cursor-pointer text-foreground">×</button>
+            </div>
+          ) : null}
 
           <main className="pt-4">
             {read.status === 'loading' ? (
@@ -142,10 +141,8 @@ export function App() {
                 <div className="h-32 w-full bg-accent/50" />
               </div>
             ) : null}
-
-            {read.status === 'error' || read.status === 'stale' ? (
-              <Notice kind="error" detail={read.error} onRetry={read.retry} />
-            ) : null}
+            {read.status === 'error' || read.status === 'stale' ? <Notice kind="error" detail={read.error} onRetry={read.retry} /> : null}
+            {savingIssues > 0 ? <Notice kind="saving" detail={copy.savingIssues(savingIssues)} /> : null}
 
             {read.visits ? (
               <>
@@ -153,39 +150,59 @@ export function App() {
                   <TodayPage
                     day={dayWeight}
                     week={weekWeights}
-                    windDownMinutes={settings.windDownMinutes}
+                    windDownMinutes={mirror.config.windDownMinutes}
+                    pullThresholdMs={pullThresholdMs}
+                    ribbonMode={settings.ribbonMode}
+                    quietMode={settings.quietMode}
+                    baseline={baseline}
+                    circadian={circadian}
+                    markers={dayMarkers.markers}
+                    selectedSittingId={selectedSittingId}
+                    onSelectSitting={setSelectedSittingId}
+                    onRibbonMode={(ribbonMode) => updateSettings({ ribbonMode })}
+                    onToggleMarker={dayMarkers.toggle}
                     onSelectDate={(date) => navigate({ ...route, date: date === today ? undefined : date })}
                     onOpenSittings={() => navigate({ ...route, page: 'sittings' })}
                   />
                 ) : null}
                 {route.page === 'sittings' ? (
                   <SittingsPage
-                    allRuns={allRuns}
+                    runsByDate={runsByDate}
                     anchorDate={anchorDate}
                     rangeKind={route.rangeKind}
                     platform={route.platform}
-                    windDownMinutes={settings.windDownMinutes}
+                    windDownMinutes={mirror.config.windDownMinutes}
+                    pullThresholdMs={pullThresholdMs}
+                    quietMode={settings.quietMode}
                     onRangeKind={(rangeKind) => navigate({ ...route, rangeKind })}
                     onPlatform={(platform) => navigate({ ...route, platform })}
+                    onDeleteSitting={handleDeleteSitting}
                   />
                 ) : null}
                 {route.page === 'trends' ? (
                   <TrendsPage
                     visits={read.visits}
+                    uptime={read.uptime ?? []}
+                    markers={dayMarkers.markers}
                     anchorDate={anchorDate}
-                    sessionGapMs={settings.sessionGapMs}
-                    windDownMinutes={settings.windDownMinutes}
+                    config={mirror.config}
+                    pullThresholdMs={pullThresholdMs}
                   />
                 ) : null}
                 {route.page === 'settings' ? (
                   <SettingsPage
                     settings={settings}
                     mirror={mirror.config}
-                    visitCount={read.visits.length}
-                    recordedDays={daysRecorded}
+                    visits={read.visits}
+                    uptime={read.uptime ?? []}
+                    markers={dayMarkers.markers}
+                    stats={storeStats.stats}
+                    personalPullMs={personalPullMs}
                     today={today}
                     onSettings={updateSettings}
                     onMirror={mirror.update}
+                    onImported={read.retry}
+                    onRefreshStats={storeStats.refresh}
                   />
                 ) : null}
               </>

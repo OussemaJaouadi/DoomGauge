@@ -1,6 +1,6 @@
 # Cognitive and communication preferences
 
-- User-reported auADHD; limited reading capacity during headaches.
+- User-reported ADHD; limited reading capacity during headaches.
 
 - Lead with visuals, exact numbers and short bullets.
 - Keep choices visible; avoid nested tabs and hidden dropdown options.

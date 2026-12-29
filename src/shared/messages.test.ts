@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isDayRollup, isPermanent, parseQueryRequest, parseVisitsQueryRequest } from './messages';
+import { isPermanent } from './messages';
+import { isDayRollup, parseQueryRequest, parseVisitsQueryRequest } from './parseRequest';
 
 describe('parseQueryRequest', () => {
   test('accepts ordered date keys', () => {

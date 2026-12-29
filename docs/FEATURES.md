@@ -1,22 +1,14 @@
 # Features
 
-| Area | In v2 | Out, not planned |
+| Area | Shipped | Out, never planned |
 | --- | --- | --- |
-| Collection | Dedicated reel viewers on three platforms; focused playback only; one clock domain | Feeds, messages, previews |
-| Reliability | Revisioned snapshots, per-visit retry, tab-close recovery, stale sweep, raw visits kept forever | Backup and restore |
-| Popup, 540 × 580 | Today: active time and reels lead, then sessions, gap, pace, night share, endings, offline window; each opens a dialog with the records; baseline is the owner's last 28 days | Scores, streaks, limits, goals, badges |
-| App | One page, sidebar: Overview, Time (calendar, strips with the previous range, by-day, weekdays), Sessions (timeline, inside, begin and end, returns at 5 / 15 / 30 with coverage), Nights (sleep edge, night share, drift, evening slots), Viewing (facts and distributions), Records (filter, sort, paginate), Trends, one page per platform, Settings. URL holds the view; keys; evidence drawer behind every number | Intent, mood, content |
-| Measurement | Sessions by a configurable gap; night window setting; own baselines with percentiles; uptime coverage; collector facts: passes, back, entry route, end cause, playback rate, muted time | Clinical scores |
-| Export | Rollups for the selected range; every raw visit, for analysis in any tool | Cloud sync |
-| Theme | System / Light / Dark, applied before first paint | — |
-| Development | `fixtures` build with generated data, separate output folder | Dev previews inside the live build |
+| Collection | Dedicated reel viewers on YouTube Shorts, Instagram Reels, Facebook Reels; focused playback only; one monotonic clock domain | Feeds, messages, previews, TikTok/X/Reddit |
+| Kinematics & context | Canonical `<3s` fast skips, `passes`, `back`, SPA `entry`, `endCause`, `rate`, `mutedMs` (incl. `volume === 0`), video `loops` & `seeks`, opaque zero-URL tab `switchBurst` & `returnedSameTab`, unified cross-platform sitting spine | URL/title logging, `tabs`/`history` permissions, content scraping |
+| In-moment Reel Mirror | Strictly opt-in (off by default) closed Shadow DOM: **Doorway pulse** (seam-only 2.8s pulse on fast-skip streaks, app hops, short rebounds), **Counter**, or **Edge breath** + real 3s non-blocking airlock + **Safe Exit Ramp** (previous tab / close tab / blank — never home feed) + opt-in quiet toolbar cue | Hard blockers, passcodes, forced locks, nagging |
+| Popup, 460 × 500 | Today figure + 1-line summary, Weight ↔ 24h Clock ribbon, balanced 2×2 readings (breaks vs. pulls, settled vs. `<3s` fast skips, `≤5m`/`≤15m` stutters & recovery gap, DSPS sleep edge), 7-day mini stack with day markers, Open app | Scores, streaks, limits, goals, guilt badges |
+| App (4 calm views) | **Today** (Weight ↔ 24h Clock ribbon, 6% Ghost Weekday Baseline, 12px Spark-Strip, behavioral signature, optional 1-tap Day Markers, Quiet/Headache lens `Q`), **Sittings** (chronological log, Spark-Strip, kinematic detail, single-sitting delete), **Trends** (weekday rhythm, platform shares, circadian drift, witnessed browser coverage, 14d `pattern-brief.md`), **Settings** (single-source DSPS wind-down `Off`/`22:00..04:00`, sitting gap, Living Ruler `p75`, Mirror controls, backup/import). Global shortcut `Alt+Shift+D` | Multi-level SaaS sidebars, fake Account cards, clinical/mood diagnosis |
+| Data ownership | Raw visits kept forever in IndexedDB `doomgauge-v2`; idempotent JSON Export & Import/Merge; `navigator.storage.persist()`; 1-click `pattern-brief.md` (zero `reelId`s, zero network) for Obsidian or local LLMs | Cloud sync, accounts, telemetry, in-app AI |
+| Theme & Accessibility | System / Light / Dark + Quiet/Headache lens (`Q`), local variable fonts only, `motion-reduce` respected | Network fonts, flashing alerts |
+| Development | `fixtures` build with generated data via `#activity` alias, separate `.output-fixtures` folder | Dev previews inside the live build |
 
-```mermaid
-flowchart LR
-  Observe["v2: observe"] --> Live["Live verification"]
-  Live --> Later["Later, if wanted: limits, richer insight"]
-```
-
-- No cloud, blocking or clinical scores. Facts only.
-
-[Requirements](../.spec/doom-gauge-v2/spec.md) · [Status](../.spec/doom-gauge-v2/tasks.md)
+- Observation, not control. Local only. Facts only.

@@ -229,15 +229,59 @@ describe('visits:query', () => {
   });
 });
 
-describe('mirror:get and mirror:set', () => {
+describe('mirror:get, mirror:set, markers, import & delete', () => {
   test('extension pages can update mirror config and collectors can read it (but never write it)', async () => {
     const { handler } = setup();
     const initial = await handler.handle({ type: 'mirror:get' }, collector());
-    expect(initial).toEqual({ ok: true, config: { pill: false, airlockMinutes: 0, airlockAtWindDown: false, windDownMinutes: 1380 } });
+    expect(initial).toEqual({
+      ok: true,
+      config: {
+        mode: 'off',
+        airlockMinutes: 0,
+        airlockAtWindDown: false,
+        windDownMinutes: 1380,
+        sessionGapMs: 180_000,
+        exitMode: 'previous-tab',
+        toolbarCue: false,
+      },
+    });
 
-    const next = { pill: true, airlockMinutes: 15 as const, airlockAtWindDown: true, windDownMinutes: 1350 as const };
+    const next = {
+      mode: 'doorway' as const,
+      airlockMinutes: 15 as const,
+      airlockAtWindDown: true,
+      windDownMinutes: 1560 as const,
+      sessionGapMs: 300_000 as const,
+      exitMode: 'close-tab' as const,
+      toolbarCue: true,
+    };
     expect(await handler.handle({ type: 'mirror:set', config: next }, collector())).toMatchObject({ ok: false, code: 'invalid-request' });
     expect(await handler.handle({ type: 'mirror:set', config: next }, appTab())).toEqual({ ok: true, config: next });
     expect(await handler.handle({ type: 'mirror:get' }, collector())).toEqual({ ok: true, config: next });
+  });
+
+  test('day markers, JSON import merge, delete, and store stats work end-to-end', async () => {
+    const { handler } = setup();
+    expect(await handler.handle({ type: 'markers:set', date: '2026-10-18', marker: 'headache' }, appTab())).toEqual({
+      ok: true,
+      markers: { '2026-10-18': 'headache' },
+    });
+    expect(await handler.handle({ type: 'markers:set', date: '2026-10-18', marker: null }, appTab())).toEqual({
+      ok: true,
+      markers: {},
+    });
+
+    const oldVisit = visitFixture({ startedAt: Date.UTC(2025, 4, 10, 12, 0, 0), status: 'completed' });
+    const imp = await handler.handle({ type: 'visits:import', visits: [oldVisit, { bad: true }] }, appTab());
+    expect(imp).toEqual({ ok: true, summary: { added: 1, updated: 0, skipped: 1 } });
+    const dup = await handler.handle({ type: 'visits:import', visits: [oldVisit] }, appTab());
+    expect(dup).toEqual({ ok: true, summary: { added: 0, updated: 0, skipped: 1 } });
+
+    const stats = await handler.handle({ type: 'store:stats' }, appTab());
+    expect(stats).toMatchObject({ ok: true, stats: { totalVisits: 1, recordedDays: 1 } });
+
+    const del = await handler.handle({ type: 'visits:delete', ids: [oldVisit.id] }, appTab());
+    expect(del).toEqual({ ok: true, deleted: 1 });
+    expect(await handler.handle({ type: 'store:stats' }, appTab())).toMatchObject({ ok: true, stats: { totalVisits: 0, recordedDays: 0 } });
   });
 });

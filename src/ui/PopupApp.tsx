@@ -1,16 +1,17 @@
-// DoomGauge Popup — The Weight Canvas pocket mirror (460 x 500).
-// One calm glance: active time, 1-line summary, one Weight Ribbon, balanced 2x2 borderless readings,
-// 7-day mini stack, and Open app. Zero broken 5-of-6 grids, zero duplicate strips.
+// DoomGauge Popup — The Weight Canvas v3 pocket mirror (460 x 500).
+// Calm glance: active time, 1-line summary, Weight <-> 24h Clock ribbon, balanced 2x2 readings
+// (<3s fast skips, <=5m/<=15m stutters, recovery gap, DSPS sleep edge), 7-day stack, Open app.
 
 import { useMemo, useState } from 'react';
 
+import { DEEP_PULL_MS, formatWindDownLabel } from '../shared/mirror';
 import { addDays, localDateKey } from '../shared/time';
 import { buildRuns } from './analysis/runs';
-import { buildDayWeight, buildWeekWeights, minutesPastWindDown } from './analysis/weight';
+import { buildDayWeight, buildWeekWeights, groupRunsByDate, minutesPastWindDown } from './analysis/weight';
 import { sittingPlatformLabel, WeekMiniRibbons, WeightRibbon } from './app/WeightRibbon';
-import { useSettings } from './app/useSettings';
+import { useDayMarkers, useMirrorConfig, useSettings } from './app/useSettings';
 import { copy } from './copy';
-import { formatClock, formatDateLong, formatDuration, formatMinutes, formatPercent } from './format';
+import { formatClock, formatDateLong, formatDuration, formatPercent } from './format';
 import { cn } from './lib/cn';
 import { AnimatedNumber, MotionProvider } from './motion';
 import { Notice } from './Notice';
@@ -27,39 +28,53 @@ export function PopupApp() {
   const range = useMemo(() => ({ fromDate: addDays(today, -6), toDate: today }), [today]);
   const read = useVisits(range, true);
   const activity = useActivity({ fromDate: today, toDate: today });
-  const [settings] = useSettings();
+  const [settings, updateSettings] = useSettings();
+  const mirror = useMirrorConfig(updateSettings);
+  const dayMarkers = useDayMarkers();
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 
   const allRuns = useMemo(
-    () => (read.visits ? buildRuns(read.visits, settings.sessionGapMs) : []),
-    [read.visits, settings.sessionGapMs],
+    () => (read.visits ? buildRuns(read.visits, mirror.config.sessionGapMs) : []),
+    [read.visits, mirror.config.sessionGapMs],
   );
+  const runsByDate = useMemo(() => groupRunsByDate(allRuns), [allRuns]);
   const day = useMemo(
-    () => buildDayWeight(allRuns, today, settings.windDownMinutes),
-    [allRuns, today, settings.windDownMinutes],
+    () => buildDayWeight(runsByDate, today, mirror.config.windDownMinutes, DEEP_PULL_MS),
+    [runsByDate, today, mirror.config.windDownMinutes],
   );
   const week = useMemo(
-    () => buildWeekWeights(allRuns, today, settings.windDownMinutes),
-    [allRuns, today, settings.windDownMinutes],
+    () => buildWeekWeights(runsByDate, today, mirror.config.windDownMinutes, DEEP_PULL_MS),
+    [runsByDate, today, mirror.config.windDownMinutes],
   );
 
-  const selected = day.sittings.find((sitting) => sitting.run.id === selectedId) ?? day.longestPull ?? day.sittings[day.sittings.length - 1];
-  const windDownLabel = formatMinutes(settings.windDownMinutes);
-  const spillMin = day.lastReelEnd !== undefined ? minutesPastWindDown(today, day.lastReelEnd, settings.windDownMinutes) : 0;
+  const selected = day.sittings.find((s) => s.run.id === selectedId) ?? day.longestPull ?? day.sittings[day.sittings.length - 1];
+  const windDownLabel = formatWindDownLabel(mirror.config.windDownMinutes);
+  const spillMin = day.lastReelEnd !== undefined ? minutesPastWindDown(today, day.lastReelEnd, mirror.config.windDownMinutes) : 0;
   const savingIssues = activity.data?.savingIssues ?? 0;
 
   const summary = day.totalMs === 0
-    ? 'No reels recorded today.'
+    ? copy.noPlayback
     : day.pullsCount > 0
-      ? `${day.pullsCount} ${day.pullsCount === 1 ? 'deep pull' : 'pulls'} took ${formatPercent(day.pullShare)} · ${formatPercent(day.skipShare)} skipped <10s`
-      : `${day.breaksCount} short ${day.breaksCount === 1 ? 'break' : 'breaks'} · ${formatPercent(day.skipShare)} skipped <10s`;
+      ? `${day.pullsCount} ${day.pullsCount === 1 ? 'deep pull' : 'pulls'} took ${formatPercent(day.pullShare)} · ${formatPercent(day.fastSkipShare)} <3s`
+      : day.returns15 >= 3
+        ? `${day.breaksCount} breaks · ${day.returns15} quick rebounds (≤15m)`
+        : `${day.breaksCount} short ${day.breaksCount === 1 ? 'break' : 'breaks'} · ${formatPercent(day.fastSkipShare)} <3s`;
 
   return (
     <MotionProvider>
-      <main className="flex h-[500px] w-[460px] flex-col gap-4 overflow-hidden bg-background px-5 py-4 text-foreground">
+      <main className="flex h-[500px] w-[460px] flex-col gap-3.5 overflow-hidden bg-background px-5 py-4 text-foreground">
         <header className="flex items-baseline justify-between text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">{copy.today}</span>
-          <span className="font-mono">{formatDateLong(today)} · {formatClock(read.readAt ?? now)}</span>
+          <div className="flex items-center gap-3 font-mono">
+            <button
+              type="button"
+              onClick={() => updateSettings({ ribbonMode: settings.ribbonMode === 'weight' ? 'clock' : 'weight' })}
+              className="cursor-pointer border-b border-transparent hover:border-foreground hover:text-foreground"
+            >
+              {settings.ribbonMode === 'weight' ? '24h' : 'Weight'}
+            </button>
+            <span>{formatDateLong(today)} · {formatClock(read.readAt ?? now)}</span>
+          </div>
         </header>
 
         {read.status === 'loading' ? (
@@ -82,11 +97,11 @@ export function PopupApp() {
             </section>
 
             <section className="flex flex-col gap-2">
-              <WeightRibbon day={day} selectedId={selected?.run.id} onSelect={setSelectedId} height={52} compact />
+              <WeightRibbon day={day} selectedId={selected?.run.id} onSelect={setSelectedId} height={50} compact mode={settings.ribbonMode} />
               {selected ? (
                 <div className="flex items-baseline justify-between border-y py-1.5 font-mono text-[11px] text-muted-foreground">
                   <span className="text-foreground">{formatClock(selected.run.start)}–{formatClock(selected.run.end)} {sittingPlatformLabel(selected)}</span>
-                  <span>{selected.watchedCount} watched / {selected.skippedCount} skipped</span>
+                  <span>{selected.watchedCount} settled · {selected.fastSkips} &lt;3s</span>
                 </div>
               ) : null}
             </section>
@@ -99,27 +114,27 @@ export function PopupApp() {
                 </span>
               </div>
               <div className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground">Longest pull</span>
-                <span className={cn('font-mono text-sm font-medium', day.longestPull && 'text-pull-watched')}>
-                  {day.longestPull ? `${formatDuration(day.longestPull.run.activeMs)} at ${formatClock(day.longestPull.run.start)}` : 'None ≥15m'}
+                <span className="text-muted-foreground">Settled vs. &lt;3s skips</span>
+                <span className="font-mono text-sm font-medium">
+                  {day.watchedCount} settled · {day.fastSkips} &lt;3s{day.longestBlur >= 5 ? ` (×${day.longestBlur})` : ''}
                 </span>
               </div>
               <div className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground">Watched vs. skipped</span>
+                <span className="text-muted-foreground">Stutters &amp; recovery</span>
                 <span className="font-mono text-sm font-medium">
-                  {day.watchedCount} watched · {day.skippedCount} &lt;10s
+                  {day.returns15} ≤15m{day.returns5 > 0 ? ` (${day.returns5} ≤5m)` : ''}{day.longestGapMs > 0 ? ` · ${formatDuration(day.longestGapMs)} gap` : ''}
                 </span>
               </div>
               <div className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground">Bounce &amp; sleep</span>
-                <span className="font-mono text-sm font-medium">
-                  {day.returns15} ≤15m · <span className={cn(spillMin > 0 && 'text-bedtime')}>{day.lastReelEnd !== undefined ? formatClock(day.lastReelEnd) : '—'}</span>
+                <span className="text-muted-foreground">Last reel</span>
+                <span className={cn('font-mono text-sm font-medium', spillMin > 0 && 'text-bedtime')}>
+                  {day.lastReelEnd !== undefined ? formatClock(day.lastReelEnd) : '—'}
+                  {spillMin > 0 ? ` (+${spillMin}m past ${windDownLabel})` : ''}
                 </span>
-                {spillMin > 0 ? <span className="text-[11px] text-bedtime">+{spillMin}m past {windDownLabel}</span> : null}
               </div>
             </section>
 
-            <WeekMiniRibbons days={week} selectedDate={today} height={38} />
+            <WeekMiniRibbons days={week} selectedDate={today} markers={dayMarkers.markers} height={38} />
           </>
         ) : null}
 
