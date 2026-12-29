@@ -148,7 +148,7 @@ export function TrendsPage({ visits, uptime, markers, anchorDate, config, pullTh
       <div className="grid grid-cols-1 gap-12 xl:grid-cols-2">
         <section className="flex flex-col gap-3">
           <h2 className="m-0 text-sm font-medium">Weekday rhythm</h2>
-          <Bars values={stats.profile} labels={WEEKDAYS} format={formatDuration} area mean />
+          <Bars values={stats.profile} labels={WEEKDAYS} format={formatDuration} mean />
         </section>
 
         <section className="flex flex-col gap-3">

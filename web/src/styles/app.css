@@ -1,0 +1,224 @@
+/* Hallmark · doomgauge-daylight-instrument · genre: modern-minimal · theme: custom · nav: edge-aligned · footer: colophon · hero: stage · posture: restrained */
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Golos Text';
+  src: url('/fonts/golos-text.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Spline Sans Mono';
+  src: url('/fonts/spline-sans-mono.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Warm Daylight Paper default — tactile instrument surface, not Linear dark dev-tool */
+  --bg: #f5f2eb;
+  --surface: #ebe6dc;
+  --raised: #fbf9f5;
+  --border: rgba(28, 25, 21, 0.12);
+  --border-strong: rgba(28, 25, 21, 0.24);
+  --text: #1c1915;
+  --text-muted: #5b554b;
+  --text-faint: #6b6459;
+  --watched: #2a2620;
+  --skipped: #d4cec2;
+  --pull-watched: #2557c7;
+  --pull-skipped: #c6d6f5;
+  --bedtime: #be3a2b;
+  --platform-youtube: #c43628;
+  --platform-instagram: #7b3cc9;
+  --platform-facebook: #2557c7;
+  --hover-surface: rgba(28, 25, 21, 0.045);
+  --shadow-card: 0 1px 2px rgba(28, 25, 21, 0.06), 0 10px 28px rgba(28, 25, 21, 0.06);
+  --shadow-shot: 0 1px 3px rgba(28, 25, 21, 0.09), 0 18px 44px rgba(28, 25, 21, 0.1);
+  --shot-ring: rgba(28, 25, 21, 0.12);
+  --reel-top: #262320;
+  --reel-mid: #1c1a18;
+  --reel-bot: #121110;
+  --reel-ink: #f2efe9;
+  --reel-muted: #a69f93;
+
+  /* Warm editorial syntax highlighting tokens (light daylight paper) */
+  --syn-key: #1f4ea8;
+  --syn-string: #2c6e49;
+  --syn-number: #b44726;
+  --syn-punct: #7d7569;
+  --syn-cmd: #1f4ea8;
+  --syn-op: #b44726;
+  --syn-comment: #787064;
+  --syn-highlight-bg: rgba(37, 87, 199, 0.09);
+
+  /* Warm Studio Dark tokens declared inside :root */
+  --dark-bg: #141311;
+  --dark-surface: #1d1b18;
+  --dark-raised: #24211d;
+  --dark-border: rgba(242, 239, 233, 0.12);
+  --dark-border-strong: rgba(242, 239, 233, 0.25);
+  --dark-text: #f2efe9;
+  --dark-text-muted: #a8a094;
+  --dark-text-faint: #8e867b;
+  --dark-watched: #e2dcd1;
+  --dark-skipped: #35312b;
+  --dark-pull: #5a8ff7;
+  --dark-pull-skip: #233659;
+  --dark-bedtime: #e36255;
+  --dark-yt: #e36255;
+  --dark-ig: #b085f5;
+  --dark-fb: #5a8ff7;
+  --dark-hover: rgba(242, 239, 233, 0.055);
+  --dark-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.35);
+  --dark-shadow-shot: 0 1px 3px rgba(0, 0, 0, 0.45), 0 20px 48px rgba(0, 0, 0, 0.42);
+  --dark-shot-ring: rgba(242, 239, 233, 0.14);
+  --dark-syn-key: #7aa8ff;
+  --dark-syn-string: #7cc99a;
+  --dark-syn-number: #f08a6c;
+  --dark-syn-punct: #877f74;
+  --dark-syn-cmd: #7aa8ff;
+  --dark-syn-op: #f08a6c;
+  --dark-syn-comment: #8e867b;
+  --dark-syn-highlight-bg: rgba(90, 143, 247, 0.14);
+
+  /* Quiet / low-contrast lens tokens */
+  --quiet-light-bg: #efede7;
+  --quiet-light-text: #2f2b25;
+  --quiet-light-watched: #555048;
+  --quiet-light-pull: #4c6288;
+  --quiet-light-pull-skip: #c7cdd8;
+  --quiet-light-bedtime: #8f5650;
+
+  --quiet-dark-bg: #181715;
+  --quiet-dark-text: #d6d0c6;
+  --quiet-dark-watched: #aba498;
+  --quiet-dark-pull: #7e92b5;
+  --quiet-dark-pull-skip: #2c3544;
+  --quiet-dark-bedtime: #b57e78;
+
+  --font-sans: 'Golos Text', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'Spline Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: var(--dark-bg);
+  --surface: var(--dark-surface);
+  --raised: var(--dark-raised);
+  --border: var(--dark-border);
+  --border-strong: var(--dark-border-strong);
+  --text: var(--dark-text);
+  --text-muted: var(--dark-text-muted);
+  --text-faint: var(--dark-text-faint);
+  --watched: var(--dark-watched);
+  --skipped: var(--dark-skipped);
+  --pull-watched: var(--dark-pull);
+  --pull-skipped: var(--dark-pull-skip);
+  --bedtime: var(--dark-bedtime);
+  --platform-youtube: var(--dark-yt);
+  --platform-instagram: var(--dark-ig);
+  --platform-facebook: var(--dark-fb);
+  --hover-surface: var(--dark-hover);
+  --shadow-card: var(--dark-shadow-card);
+  --shadow-shot: var(--dark-shadow-shot);
+  --shot-ring: var(--dark-shot-ring);
+  --syn-key: var(--dark-syn-key);
+  --syn-string: var(--dark-syn-string);
+  --syn-number: var(--dark-syn-number);
+  --syn-punct: var(--dark-syn-punct);
+  --syn-cmd: var(--dark-syn-cmd);
+  --syn-op: var(--dark-syn-op);
+  --syn-comment: var(--dark-syn-comment);
+  --syn-highlight-bg: var(--dark-syn-highlight-bg);
+}
+
+:root[data-quiet='true'] {
+  --bg: var(--quiet-light-bg);
+  --text: var(--quiet-light-text);
+  --watched: var(--quiet-light-watched);
+  --pull-watched: var(--quiet-light-pull);
+  --pull-skipped: var(--quiet-light-pull-skip);
+  --bedtime: var(--quiet-light-bedtime);
+}
+
+:root[data-quiet='true'][data-theme='dark'] {
+  --bg: var(--quiet-dark-bg);
+  --text: var(--quiet-dark-text);
+  --watched: var(--quiet-dark-watched);
+  --pull-watched: var(--quiet-dark-pull);
+  --pull-skipped: var(--quiet-dark-pull-skip);
+  --bedtime: var(--quiet-dark-bedtime);
+}
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-foreground: var(--text);
+  --color-muted-foreground: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-watched: var(--watched);
+  --color-skipped: var(--skipped);
+  --color-pull-watched: var(--pull-watched);
+  --color-pull-skipped: var(--pull-skipped);
+  --color-bedtime: var(--bedtime);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+    box-sizing: border-box;
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    line-height: 1.5;
+    caret-color: var(--text);
+  }
+
+  ::selection {
+    background: var(--text);
+    color: var(--bg);
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

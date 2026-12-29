@@ -1,5 +1,6 @@
 // The Weight Ribbon (Weight <-> 24h Clock toggle + 6% Ghost Weekday Baseline).
-// Shared across Today and Popup; WeekMiniRibbons lives in `WeekMiniRibbons.tsx`.
+// Each sitting is one unified accessible button with an inset frame (so <3s skip caps stay visible)
+// and a bottom platform pigment rail for immediate pre-attentive app recognition.
 
 import { localMidnight } from '../../shared/time';
 import type { Platform } from '../../shared/visit';
@@ -7,6 +8,7 @@ import type { WeekdayBaseline } from '../analysis/baselines';
 import type { DayWeight, SittingWeight } from '../analysis/weight';
 import { formatClock, formatDuration } from '../format';
 import { cn } from '../lib/cn';
+import { platformColor } from './platformMarks';
 
 export { WeekMiniRibbons } from './WeekMiniRibbons';
 
@@ -33,6 +35,16 @@ export function sittingPlatformLabel(sitting: SittingWeight): string {
   const unique = sitting.run.platforms;
   if (unique.length <= 1) return platformShort(sitting.run.firstPlatform);
   return unique.map((p) => (p === 'youtube' ? 'YT' : p === 'instagram' ? 'IG' : 'FB')).join(' → ');
+}
+
+function PlatformRail({ platforms }: { platforms: Platform[] }) {
+  return (
+    <span className="pointer-events-none flex h-[3px] w-full shrink-0" aria-hidden="true">
+      {platforms.map((p, idx) => (
+        <span key={`${p}-${idx}`} className="flex-1" style={{ background: platformColor(p) }} />
+      ))}
+    </span>
+  );
 }
 
 function ClockRibbon({
@@ -67,16 +79,17 @@ function ClockRibbon({
               type="button"
               onClick={() => onSelect(sitting.run.id)}
               aria-pressed={selected}
-              aria-label={`${formatClock(sitting.run.start)} ${formatDuration(sitting.run.activeMs)}`}
+              aria-label={`${formatClock(sitting.run.start)} ${sittingPlatformLabel(sitting)} ${formatDuration(sitting.run.activeMs)}`}
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
               className={cn(
-                'absolute bottom-0 top-1 flex min-w-[6px] cursor-pointer flex-col justify-end overflow-hidden outline-none transition-opacity duration-150 motion-reduce:transition-none',
+                'absolute bottom-0 top-1 flex min-w-[8px] cursor-pointer flex-col justify-end overflow-hidden ring-1 ring-inset ring-border transition-opacity duration-150 motion-reduce:transition-none',
                 sitting.isDeepPull ? 'bg-pull-skipped' : 'bg-skipped',
-                selected ? 'z-20 ring-1 ring-foreground opacity-100' : 'z-10 opacity-85 hover:opacity-100',
+                selected ? 'z-20 ring-foreground opacity-100' : 'z-10 opacity-85 hover:opacity-100',
               )}
             >
               {sitting.pastWindDown ? <span className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-bedtime" aria-hidden="true" /> : null}
               <span className={cn('block w-full', sitting.isDeepPull ? 'bg-pull-watched' : 'bg-watched')} style={{ height: `${Math.round(watchedShare * 100)}%` }} aria-hidden="true" />
+              <PlatformRail platforms={sitting.run.platforms} />
             </button>
           );
         })}
@@ -101,24 +114,27 @@ export function WeightRibbon({ day, selectedId, onSelect, height = 132, compact 
   }
   const activeId = selectedId ?? day.longestPull?.run.id ?? day.sittings[day.sittings.length - 1]!.run.id;
   return (
-    <div className="flex w-full flex-col gap-1.5">
-      <div className="flex w-full items-end gap-1" style={{ height }} role="group" aria-label="Proportional sittings ribbon">
-        {day.sittings.map((sitting) => {
-          const share = Math.max(0.035, sitting.run.activeMs / day.totalMs);
-          const watchedShare = sitting.run.activeMs > 0 ? sitting.watchedMs / sitting.run.activeMs : 0;
-          const selected = sitting.run.id === activeId;
-          return (
-            <button
-              key={sitting.run.id}
-              type="button"
-              onClick={() => onSelect(sitting.run.id)}
-              aria-pressed={selected}
-              aria-label={`${formatClock(sitting.run.start)} ${formatDuration(sitting.run.activeMs)}`}
-              style={{ flex: `${share} 1 0%` }}
+    <div className="flex w-full items-stretch gap-1.5" role="group" aria-label="Proportional sittings ribbon">
+      {day.sittings.map((sitting) => {
+        const share = Math.max(0.045, sitting.run.activeMs / day.totalMs);
+        const watchedShare = sitting.run.activeMs > 0 ? sitting.watchedMs / sitting.run.activeMs : 0;
+        const selected = sitting.run.id === activeId;
+        return (
+          <button
+            key={sitting.run.id}
+            type="button"
+            onClick={() => onSelect(sitting.run.id)}
+            aria-pressed={selected}
+            aria-label={`${formatClock(sitting.run.start)} ${sittingPlatformLabel(sitting)} ${formatDuration(sitting.run.activeMs)}`}
+            style={{ flex: `${share} 1 0%` }}
+            className="group flex min-w-[20px] cursor-pointer flex-col gap-1.5 text-left"
+          >
+            <span
+              style={{ height }}
               className={cn(
-                'group relative flex h-full min-w-[14px] cursor-pointer flex-col justify-end overflow-hidden outline-none transition-opacity duration-150 motion-reduce:transition-none',
+                'relative flex w-full flex-col justify-end overflow-hidden ring-1 ring-inset ring-border transition-opacity duration-150 motion-reduce:transition-none',
                 sitting.isDeepPull ? 'bg-pull-skipped' : 'bg-skipped',
-                selected ? 'opacity-100' : 'opacity-85 hover:opacity-100',
+                selected ? 'opacity-100 ring-border-strong' : 'opacity-85 group-hover:opacity-100',
               )}
             >
               {sitting.pastWindDown ? (
@@ -129,40 +145,29 @@ export function WeightRibbon({ day, selectedId, onSelect, height = 132, compact 
                 />
               ) : null}
               {sitting.run.hops.map((hop, idx) => (
-                <span key={idx} className="pointer-events-none absolute inset-y-0 z-10 w-px bg-background/80" style={{ left: `${Math.round(hop.at * 100)}%` }} aria-hidden="true" />
+                <span key={idx} className="pointer-events-none absolute inset-y-0 z-10 w-[1.5px] bg-background/85" style={{ left: `${Math.round(hop.at * 100)}%` }} aria-hidden="true" />
               ))}
               <span
-                className={cn('block w-full transition-[height] duration-300 motion-reduce:transition-none', sitting.isDeepPull ? 'bg-pull-watched' : 'bg-watched')}
+                className={cn('block w-full', sitting.isDeepPull ? 'bg-pull-watched' : 'bg-watched')}
                 style={{ height: `${Math.round(watchedShare * 100)}%` }}
                 aria-hidden="true"
               />
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex w-full gap-1">
-        {day.sittings.map((sitting) => {
-          const share = Math.max(0.035, sitting.run.activeMs / day.totalMs);
-          const selected = sitting.run.id === activeId;
-          return (
-            <button
-              key={sitting.run.id}
-              type="button"
-              onClick={() => onSelect(sitting.run.id)}
-              style={{ flex: `${share} 1 0%` }}
+              <PlatformRail platforms={sitting.run.platforms} />
+            </span>
+            <span
               className={cn(
-                'min-w-[14px] cursor-pointer truncate border-t-2 pt-1 text-left font-mono outline-none transition-colors duration-150 motion-reduce:transition-none',
+                'block w-full truncate border-t-2 pt-1 font-mono transition-colors duration-150 motion-reduce:transition-none',
                 compact ? 'text-[10px]' : 'text-xs',
                 selected
-                  ? sitting.isDeepPull ? 'border-pull-watched text-pull-watched' : 'border-foreground text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
+                  ? sitting.isDeepPull ? 'border-pull-watched text-pull-watched font-medium' : 'border-foreground text-foreground font-medium'
+                  : 'border-transparent text-muted-foreground group-hover:text-foreground',
               )}
             >
               {formatDuration(sitting.run.activeMs)}
-            </button>
-          );
-        })}
-      </div>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

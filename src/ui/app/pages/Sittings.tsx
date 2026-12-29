@@ -1,21 +1,21 @@
-// Sittings view — chronological borderless sitting log with 12px Spark-Strip, canonical <3s skips,
-// O(n) date grouping, and expandable sitting detail / delete.
+// Sittings view — day-grouped sitting log with color-coded platform marks, signal filters with live counts,
+// icon+delta signal badges, readable 16px Spark-Strip, and expandable sitting detail / delete.
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 
-import { formatWindDownLabel } from '../../../shared/mirror';
 import { addDays, dayCount } from '../../../shared/time';
-import { PLATFORMS, type Platform } from '../../../shared/visit';
+import type { Platform } from '../../../shared/visit';
 import type { Run } from '../../analysis/runs';
-import { buildDayWeight, minutesPastWindDown, type SittingWeight } from '../../analysis/weight';
+import { buildDayWeight, type SittingWeight } from '../../analysis/weight';
 import { copy } from '../../copy';
 import { formatClock, formatDayShort, formatDuration, formatPercent } from '../../format';
 import { cn } from '../../lib/cn';
 import { RANGE_DAYS } from '../../summarize';
+import { PlatformTrail, SignalBadge } from '../platformMarks';
 import { RANGE_KINDS, type AppRangeKind } from '../router';
 import { SparkStrip } from '../SparkStrip';
-import { sittingPlatformLabel } from '../WeightRibbon';
 import { SittingDetail } from './SittingDetail';
+import { SittingsFilterBar, type SignalFilter } from './SittingsFilterBar';
 
 interface SittingsPageProps {
   runsByDate: Map<string, Run[]>;
@@ -32,6 +32,14 @@ interface SittingsPageProps {
 
 const PAGE_SIZE = 30;
 
+function matchesSignal(sitting: SittingWeight, filter: SignalFilter): boolean {
+  if (filter === 'pulls') return sitting.isDeepPull;
+  if (filter === 'rebounds') return sitting.run.rebound;
+  if (filter === 'hops') return sitting.run.platforms.length > 1;
+  if (filter === 'late') return sitting.pastWindDown;
+  return true;
+}
+
 export function SittingsPage({
   runsByDate,
   anchorDate,
@@ -44,15 +52,16 @@ export function SittingsPage({
   onPlatform,
   onDeleteSitting,
 }: SittingsPageProps) {
+  const [signalFilter, setSignalFilter] = useState<SignalFilter>('all');
   const [expandedId, setExpandedId] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(0);
 
   useEffect(() => {
     setPage(0);
     setExpandedId(undefined);
-  }, [anchorDate, rangeKind, platform]);
+  }, [anchorDate, rangeKind, platform, signalFilter]);
 
-  const sittings = useMemo(() => {
+  const baseSittings = useMemo(() => {
     const days = RANGE_DAYS[rangeKind];
     const fromDate = addDays(anchorDate, -(days - 1));
     const out: SittingWeight[] = [];
@@ -68,26 +77,44 @@ export function SittingsPage({
     return out;
   }, [runsByDate, anchorDate, rangeKind, platform, windDownMinutes, pullThresholdMs]);
 
+  const counts = useMemo(() => ({
+    all: baseSittings.length,
+    pulls: baseSittings.filter((s) => s.isDeepPull).length,
+    rebounds: baseSittings.filter((s) => s.run.rebound).length,
+    hops: baseSittings.filter((s) => s.run.platforms.length > 1).length,
+    late: baseSittings.filter((s) => s.pastWindDown).length,
+  }), [baseSittings]);
+
+  const sittings = useMemo(
+    () => (signalFilter === 'all' ? baseSittings : baseSittings.filter((s) => matchesSignal(s, signalFilter))),
+    [baseSittings, signalFilter],
+  );
+
+  const dayTotals = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of sittings) map.set(s.run.date, (map.get(s.run.date) ?? 0) + s.run.activeMs);
+    return map;
+  }, [sittings]);
+
   const totalMs = sittings.reduce((sum, s) => sum + s.run.activeMs, 0);
   const watchedTotal = sittings.reduce((sum, s) => sum + s.watchedCount, 0);
   const skippedTotal = sittings.reduce((sum, s) => sum + s.fastSkips, 0);
   const pages = Math.max(1, Math.ceil(sittings.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const visible = sittings.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
-  const windDownLabel = formatWindDownLabel(windDownMinutes);
 
   return (
-    <div className="flex flex-col gap-7">
-      <div className="flex flex-wrap items-baseline justify-between gap-4 border-b pb-4">
-        <div className="flex flex-wrap items-baseline gap-5">
-          <h1 className="m-0 font-mono text-3xl font-medium tracking-tight">{formatDuration(totalMs)}</h1>
-          <span className="text-sm text-muted-foreground">
-            {sittings.length} {sittings.length === 1 ? 'sitting' : 'sittings'}
-            {watchedTotal + skippedTotal > 0 ? ` — ${formatPercent(skippedTotal / (watchedTotal + skippedTotal))} fast skips <3s` : ''}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-6 text-xs">
-          <div className="flex items-center gap-3" role="group" aria-label="Range">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 border-b pb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
+          <div className="flex flex-wrap items-baseline gap-5">
+            <h1 className="m-0 font-mono text-3xl font-medium tracking-tight">{formatDuration(totalMs)}</h1>
+            <span className="text-sm text-muted-foreground">
+              {sittings.length} {sittings.length === 1 ? 'sitting' : 'sittings'}
+              {watchedTotal + skippedTotal > 0 ? ` — ${formatPercent(skippedTotal / (watchedTotal + skippedTotal))} skips <3s` : ''}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-xs" role="group" aria-label="Range">
             {RANGE_KINDS.map((kind) => (
               <button
                 key={kind}
@@ -96,95 +123,85 @@ export function SittingsPage({
                 aria-pressed={rangeKind === kind}
                 className={cn(
                   'cursor-pointer border-b-2 pb-0.5 transition-colors motion-reduce:transition-none',
-                  rangeKind === kind ? 'border-foreground text-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground',
+                  rangeKind === kind ? 'border-foreground font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
                 )}
               >
                 {copy.ranges[kind]}
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-3" role="group" aria-label="Platform">
-            <button
-              type="button"
-              onClick={() => onPlatform(undefined)}
-              aria-pressed={platform === undefined}
-              className={cn(
-                'cursor-pointer border-b-2 pb-0.5 transition-colors motion-reduce:transition-none',
-                platform === undefined ? 'border-foreground text-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground',
-              )}
-            >
-              All
-            </button>
-            {PLATFORMS.map((entry) => (
-              <button
-                key={entry}
-                type="button"
-                onClick={() => onPlatform(entry)}
-                aria-pressed={platform === entry}
-                className={cn(
-                  'cursor-pointer border-b-2 pb-0.5 transition-colors motion-reduce:transition-none',
-                  platform === entry ? 'border-foreground text-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {copy.platforms[entry]}
-              </button>
-            ))}
-          </div>
         </div>
+
+        <SittingsFilterBar
+          signalFilter={signalFilter}
+          counts={counts}
+          platform={platform}
+          onSignalFilter={setSignalFilter}
+          onPlatform={onPlatform}
+        />
       </div>
 
       {sittings.length === 0 ? (
-        <p className="py-8 text-sm text-muted-foreground">No sittings recorded in this window.</p>
+        <p className="py-8 text-sm text-muted-foreground">No sittings match this filter.</p>
       ) : (
         <div className="flex flex-col">
-          <div className="grid grid-cols-[82px_118px_108px_68px_1fr_114px] gap-x-4 pb-2 text-xs text-muted-foreground">
-            <span>Day</span>
+          <div className="grid grid-cols-[118px_138px_72px_1fr_144px] gap-x-4 pb-2 text-xs text-muted-foreground">
             <span>Window</span>
             <span>Platform</span>
             <span className="text-right">Active</span>
-            <span>Sequence &amp; skips &lt;3s</span>
+            <span>Reels &amp; &lt;3s skips</span>
             <span className="text-right">Signal</span>
           </div>
-          {visible.map((sitting) => {
+          {visible.map((sitting, index) => {
             const expanded = expandedId === sitting.run.id;
-            const spill = sitting.pastWindDown ? minutesPastWindDown(sitting.run.date, sitting.run.end, windDownMinutes) : 0;
+            const prevDate = index > 0 ? visible[index - 1]!.run.date : undefined;
+            const showDayHeader = sitting.run.date !== prevDate;
             return (
-              <div key={sitting.run.id} className="border-t">
-                <button
-                  type="button"
-                  onClick={() => setExpandedId(expanded ? undefined : sitting.run.id)}
-                  aria-expanded={expanded}
-                  className="grid w-full cursor-pointer grid-cols-[82px_118px_108px_68px_1fr_114px] items-center gap-x-4 py-3 text-left text-sm transition-colors hover:bg-[var(--hover-surface)] motion-reduce:transition-none"
-                >
-                  <span className="font-mono text-xs text-muted-foreground">{formatDayShort(sitting.run.date)}</span>
-                  <span className="font-mono text-xs">{formatClock(sitting.run.start)}–{formatClock(sitting.run.end)}</span>
-                  <span className="truncate text-xs text-muted-foreground">{sittingPlatformLabel(sitting)}</span>
-                  <span className={cn('text-right font-mono font-medium', sitting.isDeepPull && 'text-pull-watched')}>{formatDuration(sitting.run.activeMs)}</span>
-                  <span className="flex items-center gap-3 overflow-hidden">
-                    <SparkStrip sitting={sitting} height={12} />
-                    {!quietMode ? <span className="truncate font-mono text-xs text-muted-foreground">{sitting.watchedCount} settled · {sitting.fastSkips} &lt;3s</span> : null}
-                  </span>
-                  <span className="text-right font-mono text-xs">
-                    {spill > 0 ? <span className="text-bedtime">+{spill}m past {windDownLabel}</span>
-                      : sitting.run.rebound ? <span className="text-muted-foreground">rebound ≤15m</span>
-                        : sitting.isDeepPull ? <span className="text-pull-watched">deep pull</span>
-                          : <span className="text-muted-foreground">break</span>}
-                  </span>
-                </button>
-                {expanded ? (
-                  <SittingDetail
-                    sitting={sitting}
-                    onDelete={async (ids) => {
-                      await onDeleteSitting(ids);
-                      setExpandedId(undefined);
-                    }}
-                  />
+              <Fragment key={sitting.run.id}>
+                {showDayHeader ? (
+                  <div className="mt-3 flex items-baseline justify-between border-y bg-surface/65 px-2.5 py-1.5 text-xs first:mt-0">
+                    <span className="font-mono font-medium text-foreground">{formatDayShort(sitting.run.date)}</span>
+                    <span className="font-mono text-muted-foreground">{formatDuration(dayTotals.get(sitting.run.date) ?? 0)}</span>
+                  </div>
                 ) : null}
-              </div>
+                <div className="border-b">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(expanded ? undefined : sitting.run.id)}
+                    aria-expanded={expanded}
+                    className="grid w-full cursor-pointer grid-cols-[118px_138px_72px_1fr_144px] items-center gap-x-4 px-2.5 py-3 text-left text-sm transition-colors hover:bg-[var(--hover-surface)] motion-reduce:transition-none"
+                  >
+                    <span className="font-mono text-xs text-muted-foreground">{formatClock(sitting.run.start)}–{formatClock(sitting.run.end)}</span>
+                    <PlatformTrail sitting={sitting} />
+                    <span className={cn('text-right font-mono font-medium', sitting.isDeepPull && 'text-pull-watched')}>{formatDuration(sitting.run.activeMs)}</span>
+                    <span className="flex items-center gap-3 overflow-hidden">
+                      <SparkStrip sitting={sitting} height={16} />
+                      {!quietMode ? (
+                        <span className="inline-flex items-center gap-2 truncate font-mono text-xs text-muted-foreground">
+                          <span className="text-foreground">{sitting.watchedCount}</span>
+                          {sitting.fastSkips > 0 ? <span className="rounded-[2px] bg-surface px-1.5 py-0.5 text-[11px]">{sitting.fastSkips} &lt;3s</span> : null}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="flex justify-end">
+                      <SignalBadge sitting={sitting} windDownMinutes={windDownMinutes} pullThresholdMs={pullThresholdMs} />
+                    </span>
+                  </button>
+                  {expanded ? (
+                    <SittingDetail
+                      sitting={sitting}
+                      onDelete={async (ids) => {
+                        await onDeleteSitting(ids);
+                        setExpandedId(undefined);
+                      }}
+                    />
+                  ) : null}
+                </div>
+              </Fragment>
             );
           })}
           {pages > 1 ? (
-            <div className="flex items-center justify-end gap-4 border-t pt-4 font-mono text-xs text-muted-foreground">
+            <div className="flex items-center justify-end gap-4 pt-4 font-mono text-xs text-muted-foreground">
               <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)} className="cursor-pointer disabled:opacity-40">← Prev</button>
               <span>{current + 1} / {pages}</span>
               <button type="button" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} className="cursor-pointer disabled:opacity-40">Next →</button>

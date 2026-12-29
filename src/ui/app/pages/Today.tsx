@@ -10,8 +10,9 @@ import { copy } from '../../copy';
 import { formatClock, formatDuration, formatPercent } from '../../format';
 import { cn } from '../../lib/cn';
 import { AnimatedNumber } from '../../motion';
+import { DeltaBadge, PlatformTrail } from '../platformMarks';
 import { SparkStrip } from '../SparkStrip';
-import { sittingPlatformLabel, WeightRibbon, type RibbonMode } from '../WeightRibbon';
+import { WeightRibbon, type RibbonMode } from '../WeightRibbon';
 import { TodayColumns } from './TodayColumns';
 
 interface TodayPageProps {
@@ -106,9 +107,10 @@ export function TodayPage({
             <div className="flex flex-col gap-1">
               <p className="m-0 text-base text-muted-foreground">{summaryLine(day, pullThresholdMs)}</p>
               {!quietMode && baseline ? (
-                <span className="font-mono text-xs text-muted-foreground">
-                  Typical {new Date(day.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })}: {formatDuration(baseline.medianTotalMs)} ({baseline.sampleDays}w median)
-                </span>
+                <DeltaBadge
+                  deltaMs={day.totalMs - baseline.medianTotalMs}
+                  context={`typical ${new Date(day.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })} (${formatDuration(baseline.medianTotalMs)})`}
+                />
               ) : null}
             </div>
           </div>
@@ -146,13 +148,13 @@ export function TodayPage({
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-y py-3.5 text-sm">
           {selected ? (
             <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs sm:text-sm">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs sm:text-sm">
                 <span className="font-medium text-foreground">{formatClock(selected.run.start)}–{formatClock(selected.run.end)}</span>
-                <span className="font-sans text-foreground">{sittingPlatformLabel(selected)}</span>
+                <PlatformTrail sitting={selected} />
                 <span className="text-foreground">{formatDuration(selected.run.activeMs)}</span>
                 <span className="text-muted-foreground">{selected.watchedCount} settled · {selected.fastSkips} &lt;3s</span>
                 {selectedSpillMin > 0 ? <span className="text-bedtime">+{selectedSpillMin}m past {windDownLabel}</span> : null}
-                <SparkStrip sitting={selected} height={14} />
+                <SparkStrip sitting={selected} height={16} />
               </div>
               {!quietMode && signatureTokens(selected).length > 0 ? (
                 <span className="font-mono text-[11px] text-muted-foreground">{signatureTokens(selected).join(' · ')}</span>
