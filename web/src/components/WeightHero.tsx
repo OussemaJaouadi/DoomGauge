@@ -141,19 +141,22 @@ export function WeightHero({ quietMode }: { quietMode: boolean }) {
           <h1 className="m-0 text-balance text-[42px] font-semibold leading-[1.03] tracking-[-0.03em] text-foreground sm:text-[58px]">
             See how reels actually sit in your day.
           </h1>
-          <p className="m-0 max-w-[54ch] text-pretty text-base leading-relaxed text-muted-foreground sm:text-[17px]">
-            A local Chrome extension for YouTube Shorts, Instagram Reels, and Facebook Reels.
+          <p className="m-0 max-w-[56ch] text-pretty text-base leading-relaxed text-muted-foreground sm:text-[17px]">
+            A local browser extension for YouTube Shorts, Instagram Reels, and Facebook Reels — prebuilt for Chrome, Firefox, Edge, and Safari.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3.5">
+        <div className="flex flex-col items-start gap-2 sm:items-end">
           <a
             href="#install"
             className="inline-flex h-11 items-center gap-2 rounded-full bg-foreground pl-5 pr-4 text-sm font-medium text-background no-underline transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.98] motion-reduce:transition-none"
           >
-            <span>Install from source</span>
+            <span>Download extension</span>
             <IconArrowDown className="shrink-0" />
           </a>
+          <span className="text-xs text-muted-foreground">
+            Chrome · Firefox · Edge · Safari
+          </span>
         </div>
       </div>
 

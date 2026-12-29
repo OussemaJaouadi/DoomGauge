@@ -10,20 +10,20 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'DoomGauge: Calm, local-only reel awareness for Chrome' },
+      { title: 'DoomGauge — Local-only reel awareness for Chrome, Firefox, Edge & Safari' },
       {
         name: 'description',
         content:
-          'See how short-form video sits in your day without blockers, streaks, or cloud accounts. A local-only Chrome extension for YouTube Shorts, Instagram Reels, and Facebook Reels.',
+          'See how short-form video sits in your day without blockers, streaks, or cloud accounts. A local-only browser extension for Chrome, Firefox, Edge, and Safari.',
       },
-      { property: 'og:title', content: 'DoomGauge: The Weight Canvas' },
+      { property: 'og:title', content: 'DoomGauge — Local-only reel awareness' },
       {
         property: 'og:description',
         content:
-          'Local-only Chrome extension measuring YouTube Shorts, Instagram Reels, and Facebook Reels with alarms-only permission and an opt-in Doorway Mirror.',
+          'Local-only MV3 extension for Chrome, Firefox, Edge, and Safari measuring YouTube Shorts, Instagram Reels, and Facebook Reels with alarms-only permission.',
       },
       { property: 'og:type', content: 'website' },
-      { name: 'theme-color', content: '#f5f2eb' },
+      { name: 'theme-color', content: '#f2f4f7' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },

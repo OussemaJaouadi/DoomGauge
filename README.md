@@ -1,6 +1,6 @@
 # DoomGauge
 
-Local-only Chrome MV3 attention telemetry for **YouTube Shorts**, **Instagram Reels**, and **Facebook Reels**.
+Local-only MV3 browser extension (Chrome, Firefox, Edge, Safari) for **YouTube Shorts**, **Instagram Reels**, and **Facebook Reels**.
 
 Observation without blocking, streaks, scores, accounts, or network requests. Manifest permission budget: **`alarms`** plus the three `www.` hosts only.
 
@@ -12,19 +12,32 @@ Observation without blocking, streaks, scores, accounts, or network requests. Ma
 - **Full Data Ownership:** raw visits kept locally forever in IndexedDB (`doomgauge-v2`), idempotent JSON export & import/merge, single-sitting delete, and 1-click `pattern-brief.md` (zero reel IDs) for Obsidian or local LLMs.
 - **Automated Boundary Guardrails:** 174 behavioral & architectural fitness tests ([src/architecture.test.ts](src/architecture.test.ts)) running in ~370 ms.
 
-## Run the Extension
+## Install (No Build Required)
+
+Download the prebuilt, OS-independent package (Windows, macOS, Linux) from [GitHub Releases](https://github.com/OussemaJaouadi/DoomGauge/releases/latest):
+
+| Browser | Package | How to load |
+| --- | --- | --- |
+| **Chrome, Brave, Arc, Vivaldi, Opera** | [`doomgauge-chrome.zip`](https://github.com/OussemaJaouadi/DoomGauge/releases/latest/download/doomgauge-chrome.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** |
+| **Microsoft Edge** | [`doomgauge-edge.zip`](https://github.com/OussemaJaouadi/DoomGauge/releases/latest/download/doomgauge-edge.zip) | Unzip → `edge://extensions` → **Developer mode** → **Load unpacked** |
+| **Firefox 121+, Zen, Floorp, LibreWolf** | [`doomgauge-firefox.xpi`](https://github.com/OussemaJaouadi/DoomGauge/releases/latest/download/doomgauge-firefox.xpi) | `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** (or install `.xpi` in Dev/Nightly/LibreWolf) |
+| **Safari (macOS)** | [`doomgauge-safari.zip`](https://github.com/OussemaJaouadi/DoomGauge/releases/latest/download/doomgauge-safari.zip) | Unzip → `xcrun safari-web-extension-converter <folder>` |
+
+## Build From Source
 
 ```sh
 bun install
-bun run build
+bun run build          # Chrome / Chromium (.output/chrome-mv3)
+bun run build:firefox  # Firefox MV3 (.output/firefox-mv3)
+bun run build:edge     # Microsoft Edge (.output/edge-mv3)
+bun run build:safari   # Safari MV3 (.output/safari-mv3)
+bun run zip:all        # Zip all 4 browser targets
 ```
 
-1. Open `chrome://extensions` and enable **Developer mode**.
-2. Click **Load unpacked** and select `.output/chrome-mv3`.
-3. Preview with realistic generated data via `bun run build:fixtures` → load `.output-fixtures/chrome-mv3`.
+Preview with realistic generated data via `bun run build:fixtures` → load `.output-fixtures/chrome-mv3`.
 
 ```sh
-bun run test       # 174 unit, behavioral & module-boundary tests
+bun run test       # 182 unit, behavioral & module-boundary tests
 bun run typecheck  # strict TypeScript check
 ```
 

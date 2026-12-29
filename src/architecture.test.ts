@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 const ROOT = process.cwd();
 const SRC = join(ROOT, 'src');
+const relPath = (file: string) => relative(ROOT, file).replace(/\\/g, '/');
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -36,7 +37,7 @@ function resolveSpec(from: string, spec: string): string | null {
   const base = resolve(dirname(from), spec);
   for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')]) {
     if (FILE_SET.has(candidate)) {
-      return relative(ROOT, candidate);
+      return relPath(candidate);
     }
   }
   return null;
@@ -99,7 +100,7 @@ describe('module boundaries', () => {
       'src/ui/copy.ts', 'src/ui/summarize.ts', 'src/ui/exportJson.ts', 'src/ui/exportBrief.ts',
     ]);
     for (const file of NON_TEST) {
-      const rel = relative(ROOT, file);
+      const rel = relPath(file);
       if (uiLeaves.has(rel)) {
         for (const imp of getImports(file)) {
           if (imp.target?.startsWith('src/ui/app/') || imp.target?.startsWith('src/ui/components/')) {
@@ -123,7 +124,7 @@ describe('module boundaries', () => {
   test('zero file-level circular dependencies', () => {
     const adj = new Map(
       NON_TEST.map((file) => [
-        relative(ROOT, file),
+        relPath(file),
         getImports(file).flatMap((imp) => (imp.target && imp.target !== '#activity' ? [imp.target] : [])),
       ]),
     );
@@ -153,7 +154,7 @@ describe('module boundaries', () => {
   test('zero fixture imports outside #activity alias', () => {
     const violations: string[] = [];
     for (const file of ALL_FILES) {
-      const rel = relative(ROOT, file);
+      const rel = relPath(file);
       for (const imp of getImports(file)) {
         if (imp.target?.includes('activitySource.fixtures')) {
           violations.push(`${rel}:${imp.line} -> ${imp.spec}`);
@@ -184,7 +185,7 @@ describe('module boundaries', () => {
     const reexportShim = /^\s*export\s+(?:type\s+)?\{[^}]*\}\s+from\s+/;
     const violations: string[] = [];
     for (const file of NON_TEST) {
-      const rel = relative(ROOT, file);
+      const rel = relPath(file);
       readFileSync(file, 'utf8')
         .split(/\r?\n/)
         .forEach((line, index) => {
@@ -219,7 +220,7 @@ describe('module boundaries', () => {
   test('zero dead legacy files (every non-entrypoint file is reachable from entrypoints)', () => {
     const adj = new Map<string, string[]>();
     for (const file of NON_TEST) {
-      const rel = relative(ROOT, file);
+      const rel = relPath(file);
       const targets = getImports(file).flatMap((imp) => {
         if (!imp.target) return [];
         if (imp.target === '#activity') return ['src/ui/activitySource.live.ts', 'src/ui/activitySource.fixtures.ts'];
@@ -228,7 +229,7 @@ describe('module boundaries', () => {
       adj.set(rel, targets);
     }
     const reachable = new Set<string>();
-    const queue = NON_TEST.map((f) => relative(ROOT, f)).filter((r) => r.startsWith('src/entrypoints/'));
+    const queue = NON_TEST.map((f) => relPath(f)).filter((r) => r.startsWith('src/entrypoints/'));
     while (queue.length > 0) {
       const cur = queue.shift()!;
       if (reachable.has(cur)) continue;
@@ -237,14 +238,14 @@ describe('module boundaries', () => {
         if (!reachable.has(next)) queue.push(next);
       }
     }
-    const orphans = NON_TEST.map((file) => relative(ROOT, file)).filter(
+    const orphans = NON_TEST.map((file) => relPath(file)).filter(
       (rel) => !rel.endsWith('testSupport.ts') && !reachable.has(rel),
     );
     expect(orphans).toEqual([]);
   });
 
   test('banned folders/names stay absent and files stay under size ceiling', () => {
-    const banned = ALL_FILES.map((file) => relative(ROOT, file)).filter((rel) =>
+    const banned = ALL_FILES.map((file) => relPath(file)).filter((rel) =>
       /\/(types|utils|config)\//.test(rel) || /\/types\.ts$/.test(rel),
     );
     expect(banned).toEqual([]);
@@ -260,12 +261,12 @@ describe('module boundaries', () => {
     expect(staleGrandfathered).toEqual([]);
 
     const oversized = NON_TEST.filter((file) => {
-      const rel = relative(ROOT, file);
+      const rel = relPath(file);
       if (rel.startsWith('src/entrypoints/') || rel.endsWith('testSupport.ts') || grandfathered.has(rel)) {
         return false;
       }
       return readFileSync(file, 'utf8').split(/\r?\n/).length > 220;
-    }).map((file) => relative(ROOT, file));
+    }).map((file) => relPath(file));
     expect(oversized).toEqual([]);
   });
 });

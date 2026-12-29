@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+
+  web:
+    name: Landing Page Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build
+
+  build-browsers:
+    name: Build Browser Packages (OS-independent)
+    runs-on: ubuntu-latest
+    needs: [test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - name: Build and zip Chrome, Firefox, Edge, and Safari targets
+        run: |
+          bun run zip:all
+          mkdir -p dist-packages
+          cp .output/doomgauge-*-chrome.zip dist-packages/
+          cp .output/doomgauge-*-edge.zip dist-packages/
+          cp .output/doomgauge-*-firefox.zip dist-packages/
+          cp .output/doomgauge-*-safari.zip dist-packages/
+          for f in dist-packages/doomgauge-*-firefox.zip; do
+            cp "$f" "${f%.zip}.xpi"
+          done
+          (cd dist-packages && sha256sum * > SHA256SUMS.txt)
+          ls -lh dist-packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doomgauge-browser-packages
+          path: dist-packages/*
+          retention-days: 30

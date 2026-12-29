@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Browser Packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+
+      - name: Build and package Chrome, Firefox, Edge, and Safari extensions
+        run: |
+          bun run zip:all
+          mkdir -p release-assets
+          cp .output/doomgauge-*-chrome.zip release-assets/doomgauge-chrome.zip
+          cp .output/doomgauge-*-edge.zip release-assets/doomgauge-edge.zip
+          cp .output/doomgauge-*-firefox.zip release-assets/doomgauge-firefox.zip
+          cp .output/doomgauge-*-firefox.zip release-assets/doomgauge-firefox.xpi
+          cp .output/doomgauge-*-safari.zip release-assets/doomgauge-safari.zip
+          cp .output/doomgauge-*-sources.zip release-assets/doomgauge-sources.zip
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-assets
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: DoomGauge ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            Prebuilt, OS-independent WebExtension packages (Windows, macOS, and Linux — no build tools required).
+
+            ### Which file to download
+            - **Chrome, Brave, Arc, Vivaldi, Opera, Chromium:** `doomgauge-chrome.zip` → unzip → open `chrome://extensions` → enable **Developer mode** → **Load unpacked** → pick the unzipped folder.
+            - **Microsoft Edge:** `doomgauge-edge.zip` → unzip → open `edge://extensions` → enable **Developer mode** → **Load unpacked**.
+            - **Firefox 121+, Zen, Floorp, LibreWolf, Waterfox:** `doomgauge-firefox.xpi` (or `doomgauge-firefox.zip`) → open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** (or install `.xpi` directly in Developer Edition / Nightly / Waterfox / LibreWolf).
+            - **Safari (macOS):** `doomgauge-safari.zip` → unzip → convert with `xcrun safari-web-extension-converter <folder>` to open in Safari.
+
+            Verify integrity with `SHA256SUMS.txt`. Zero network requests; permissions limited to `alarms` and the three reel hosts.
+          files: |
+            release-assets/doomgauge-chrome.zip
+            release-assets/doomgauge-edge.zip
+            release-assets/doomgauge-firefox.zip
+            release-assets/doomgauge-firefox.xpi
+            release-assets/doomgauge-safari.zip
+            release-assets/doomgauge-sources.zip
+            release-assets/SHA256SUMS.txt

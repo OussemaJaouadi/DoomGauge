@@ -11,11 +11,14 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   vite: () => ({ plugins: [tailwindcss()] }),
   manifestVersion: 3,
+  zip: {
+    excludeSources: ['web/**', '.spec/**', '.agents/**', '.output-fixtures/**', '.github/**'],
+  },
   alias: {
     '#activity': fixtures ? 'src/ui/activitySource.fixtures.ts' : 'src/ui/activitySource.live.ts',
   },
   filterEntrypoints: fixtures ? ['popup', 'app'] : undefined,
-  manifest: {
+  manifest: ({ browser }) => ({
     name: 'DoomGauge',
     permissions: ['alarms'],
     host_permissions: [
@@ -34,5 +37,18 @@ export default defineConfig({
         description: 'Open DoomGauge',
       },
     },
-  },
+    ...(browser === 'firefox'
+      ? {
+          browser_specific_settings: {
+            gecko: {
+              id: 'doomgauge@oussemajaouadi.dev',
+              strict_min_version: '121.0',
+              data_collection_permissions: {
+                required: ['none'],
+              },
+            },
+          },
+        }
+      : {}),
+  }),
 });

@@ -163,7 +163,7 @@ function LandingPage() {
               Oussema Jaouadi
             </a>
           </span>
-          <span>Local-only Chrome MV3 extension, 0BSD License</span>
+          <span>Local-only MV3 extension · Chrome, Firefox, Edge &amp; Safari · 0BSD</span>
         </footer>
       </div>
     </div>

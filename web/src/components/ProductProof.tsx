@@ -69,7 +69,7 @@ export function ProductProof({ theme }: { theme: 'light' | 'dark' }) {
       <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-7 px-6 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="m-0 text-balance text-[32px] font-semibold leading-[1.08] tracking-[-0.025em] text-foreground sm:text-[40px]">
-            Inside the Chrome extension.
+            Inside the extension.
           </h2>
 
           <div className="inline-flex items-center rounded-[10px] border bg-raised p-1 text-xs" role="group" aria-label="Extension screenshot view">
