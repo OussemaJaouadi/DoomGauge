@@ -115,14 +115,6 @@ export function IconAlert({ className, ...props }: IconProps) {
   );
 }
 
-export function IconChevronDown({ className, ...props }: IconProps) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className} {...props}>
-      <path d="M4 6.25 8 10.25l4-4" />
-    </svg>
-  );
-}
-
 export function IconClose({ className, ...props }: IconProps) {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false" className={className} {...props}>

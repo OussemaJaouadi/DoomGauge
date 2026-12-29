@@ -5,10 +5,12 @@ import { ArchitectureSpecimen } from '../components/ArchitectureSpecimen';
 import { InstallStrip } from '../components/InstallStrip';
 import { MirrorLab } from '../components/MirrorLab';
 import { ProductProof } from '../components/ProductProof';
-import { ScrollRail } from '../components/ScrollRail';
 import { WeightHero } from '../components/WeightHero';
 import { BrandMark, IconArrowUpRight, IconMoon, IconQuiet, IconSun } from '../components/icons';
 import { cn } from '../lib/cn';
+
+const THEME_STORAGE = 'doomgauge.web.theme';
+const QUIET_STORAGE = 'doomgauge.web.quiet';
 
 export const Route = createFileRoute('/')({
   component: LandingPage,
@@ -17,29 +19,43 @@ export const Route = createFileRoute('/')({
 function LandingPage() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [quietMode, setQuietMode] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    const attrTheme = document.documentElement.getAttribute('data-theme');
+    if (attrTheme === 'dark' || attrTheme === 'light') {
+      setTheme(attrTheme);
+    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      setTheme('dark');
+    }
+    if (document.documentElement.getAttribute('data-quiet') === 'true') {
+      setQuietMode(true);
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
     document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_STORAGE, theme);
+    } catch {
+      // Ignore private-mode storage errors.
+    }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#141311' : '#f5f2eb');
-  }, [theme]);
+  }, [theme, hydrated]);
 
   useEffect(() => {
+    if (!hydrated) return;
     if (quietMode) document.documentElement.setAttribute('data-quiet', 'true');
     else document.documentElement.removeAttribute('data-quiet');
-  }, [quietMode]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === 'q' || event.key === 'Q') setQuietMode((v) => !v);
-      if (event.key === 'l' || event.key === 'L') setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    try {
+      localStorage.setItem(QUIET_STORAGE, quietMode ? '1' : '0');
+    } catch {
+      // Ignore private-mode storage errors.
+    }
+  }, [quietMode, hydrated]);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -49,7 +65,6 @@ function LandingPage() {
       >
         Skip to content
       </a>
-      <ScrollRail />
 
       <div className="mx-auto flex w-full max-w-[1120px] flex-col px-6 sm:px-8">
         <header className="grid grid-cols-[1fr_auto] items-center gap-4 border-b py-4 sm:grid-cols-[1fr_auto_1fr]">
@@ -62,7 +77,7 @@ function LandingPage() {
             <a href="#canvas" className="inline-flex h-9 items-center no-underline transition-colors hover:text-foreground">Canvas</a>
             <a href="#surfaces" className="inline-flex h-9 items-center no-underline transition-colors hover:text-foreground">App</a>
             <a href="#mirror" className="inline-flex h-9 items-center no-underline transition-colors hover:text-foreground">Mirror</a>
-            <a href="#architecture" className="inline-flex h-9 items-center no-underline transition-colors hover:text-foreground">Privacy</a>
+            <a href="#architecture" className="inline-flex h-9 items-center no-underline transition-colors hover:text-foreground">Trust</a>
             <a href="#install" className="inline-flex h-9 items-center no-underline transition-colors hover:text-foreground">Install</a>
           </nav>
 

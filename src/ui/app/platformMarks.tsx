@@ -1,5 +1,5 @@
-// Color-coded platform marks, signal icons + exact deltas, and signed comparison pills
-// designed for fast pre-attentive ADHD scanning (zero text decoding for common signals).
+// Color-coded platform marks, coexisting signal badges (attached to the exact sitting that earned each),
+// and signed comparison pills for fast pre-attentive scanning.
 
 import { Fragment } from 'react';
 
@@ -26,7 +26,6 @@ export function platformColor(platform: Platform): string {
   return PLATFORM_COLOR[platform];
 }
 
-/** Crisp 14×14 color-coded silhouette per platform. */
 export function PlatformIcon({ platform, size = 14, className }: { platform: Platform; size?: number; className?: string }) {
   const color = PLATFORM_COLOR[platform];
   if (platform === 'youtube') {
@@ -54,34 +53,35 @@ export function PlatformIcon({ platform, size = 14, className }: { platform: Pla
   );
 }
 
-/** Single colored platform label, or chained icon trail on cross-platform hops (preserves `YT → IG` text). */
-export function PlatformTrail({ sitting, compact = false }: { sitting: SittingWeight; compact?: boolean }) {
+export function PlatformTrail({ sitting, compact = false, iconOnly = false }: { sitting: SittingWeight; compact?: boolean; iconOnly?: boolean }) {
   const unique = sitting.run.platforms;
   if (unique.length <= 1) {
     const p = sitting.run.firstPlatform;
+    const label = copy.platforms[p];
     return (
-      <span className="inline-flex items-center gap-1.5 truncate text-xs text-foreground">
-        <PlatformIcon platform={p} size={compact ? 12 : 14} />
-        <span className="truncate">{copy.platforms[p]}</span>
+      <span className="inline-flex items-center gap-1.5 truncate text-xs text-foreground" title={label}>
+        <PlatformIcon platform={p} size={compact ? 12 : iconOnly ? 16 : 14} />
+        {iconOnly ? <span className="sr-only">{label}</span> : <span className="truncate">{label}</span>}
       </span>
     );
   }
   const plain = unique.map((p) => PLATFORM_CODE[p]).join(' → ');
+  const fullTitle = unique.map((p) => copy.platforms[p]).join(' → ');
   return (
-    <span className="inline-flex items-center gap-1 truncate text-xs text-foreground" aria-label={plain}>
+    <span className="inline-flex items-center gap-1 truncate text-xs text-foreground" title={fullTitle}>
       {unique.map((p, idx) => (
         <Fragment key={`${p}-${idx}`}>
-          {idx > 0 ? <span className="text-muted-foreground" aria-hidden="true">→</span> : null}
-          <PlatformIcon platform={p} size={compact ? 12 : 13} />
+          {idx > 0 ? <span className="text-[11px] text-muted-foreground" aria-hidden="true">→</span> : null}
+          <PlatformIcon platform={p} size={compact ? 12 : iconOnly ? 15 : 13} />
         </Fragment>
       ))}
-      <span className="ml-1 font-mono text-[11px] text-muted-foreground">{plain}</span>
+      {iconOnly ? <span className="sr-only">{plain}</span> : <span className="ml-1 font-mono text-[11px] text-muted-foreground">{plain}</span>}
     </span>
   );
 }
 
-/** Pre-attentive signal badge with icon + exact delta. Routine short breaks stay quiet so anomalies pop. */
-export function SignalBadge({
+/** Coexisting signal badges so deep pull + past wind-down + returning rebound all stay visible together. */
+export function SignalBadges({
   sitting,
   windDownMinutes,
   pullThresholdMs,
@@ -91,42 +91,43 @@ export function SignalBadge({
   pullThresholdMs: number;
 }) {
   const spill = sitting.pastWindDown ? minutesPastWindDown(sitting.run.date, sitting.run.end, windDownMinutes) : 0;
-  if (spill > 0) {
-    return (
-      <span className="inline-flex items-center justify-end gap-1.5 font-mono text-xs text-bedtime">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" focusable="false" className="shrink-0">
-          <path d="M12.8 9.8A5.2 5.2 0 0 1 6.2 3.2a5.2 5.2 0 1 0 6.6 6.6Z" />
-        </svg>
-        <span>+{spill}m past {formatWindDownLabel(windDownMinutes)}</span>
-      </span>
-    );
+  const overMin = sitting.isDeepPull ? Math.max(0, Math.round((sitting.run.activeMs - pullThresholdMs) / 60_000)) : 0;
+  const returnMin = sitting.run.returnedAfterMs !== undefined ? Math.max(1, Math.round(sitting.run.returnedAfterMs / 60_000)) : undefined;
+
+  if (!sitting.isDeepPull && spill <= 0 && returnMin === undefined) {
+    return <span className="font-mono text-xs text-muted-foreground/55" aria-label="short break">—</span>;
   }
-  if (sitting.isDeepPull) {
-    const overMin = Math.max(0, Math.round((sitting.run.activeMs - pullThresholdMs) / 60_000));
-    return (
-      <span className="inline-flex items-center justify-end gap-1.5 font-mono text-xs font-medium text-pull-watched">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" focusable="false" className="shrink-0">
-          <path d="M8 2.5v10M4.5 9 8 12.5 11.5 9" />
-        </svg>
-        <span>deep pull{overMin > 0 ? ` +${overMin}m` : ''}</span>
-      </span>
-    );
-  }
-  if (sitting.run.rebound) {
-    const gapMin = sitting.run.gapToNextMs !== undefined ? Math.max(1, Math.round(sitting.run.gapToNextMs / 60_000)) : undefined;
-    return (
-      <span className="inline-flex items-center justify-end gap-1.5 font-mono text-xs text-foreground">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" focusable="false" className="shrink-0">
-          <path d="M3.5 8a4.5 4.5 0 1 1 1.3 3.2M3.5 4.5V8H7" />
-        </svg>
-        <span>{gapMin !== undefined ? `rebound ${gapMin}m` : 'rebound ≤15m'}</span>
-      </span>
-    );
-  }
-  return <span className="font-mono text-xs text-muted-foreground/55" aria-label="short break">—</span>;
+
+  return (
+    <span className="inline-flex flex-wrap items-center justify-end gap-x-2.5 gap-y-0.5 font-mono text-xs">
+      {sitting.isDeepPull ? (
+        <span className="inline-flex items-center gap-1 font-medium text-pull-watched" title="Deep pull">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
+            <path d="M8 2.5v10M4.5 9 8 12.5 11.5 9" />
+          </svg>
+          <span>pull{overMin > 0 ? ` +${overMin}m` : ''}</span>
+        </span>
+      ) : null}
+      {returnMin !== undefined ? (
+        <span className="inline-flex items-center gap-1 text-foreground" title={`Returned ${returnMin}m after previous sitting`}>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
+            <path d="M3.5 8a4.5 4.5 0 1 1 1.3 3.2M3.5 4.5V8H7" />
+          </svg>
+          <span>{returnMin}m back</span>
+        </span>
+      ) : null}
+      {spill > 0 ? (
+        <span className="inline-flex items-center gap-1 text-bedtime" title={`+${spill}m past ${formatWindDownLabel(windDownMinutes)} wind-down`}>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
+            <path d="M12.8 9.8A5.2 5.2 0 0 1 6.2 3.2a5.2 5.2 0 1 0 6.6 6.6Z" />
+          </svg>
+          <span>+{spill}m past {formatWindDownLabel(windDownMinutes)}</span>
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
-/** Signed delta pill with directional arrow (e.g. `↓ -4m vs typical Thu`). */
 export function DeltaBadge({ deltaMs, context }: { deltaMs: number; context: string }) {
   const abs = Math.abs(deltaMs);
   if (abs < 30_000) {

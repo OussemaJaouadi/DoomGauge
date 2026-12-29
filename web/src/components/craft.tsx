@@ -171,12 +171,9 @@ export function SliderDetents<T extends number>({
           {options.map((opt, idx) => {
             const active = idx === activeIdx;
             return (
-              <button
+              <span
                 key={opt.value}
-                type="button"
-                tabIndex={-1}
-                onClick={() => onChange(opt.value)}
-                className="relative z-10 flex cursor-pointer flex-col items-center gap-1.5"
+                className="relative z-10 flex flex-col items-center gap-1.5"
               >
                 <span
                   className={cn(
@@ -186,14 +183,14 @@ export function SliderDetents<T extends number>({
                 />
                 <span
                   className={cn(
-                    'font-mono text-xs transition-colors motion-reduce:transition-none',
+                    'font-mono text-[11px] transition-colors sm:text-xs motion-reduce:transition-none',
                     active ? 'font-medium text-foreground' : 'text-faint',
-                    !active && idx % 2 === 1 && 'hidden sm:inline',
                   )}
                 >
-                  {opt.label}
+                  <span className="hidden sm:inline">{opt.label}</span>
+                  <span className="sm:hidden">{opt.label === 'Off' ? 'Off' : opt.label.slice(0, 2)}</span>
                 </span>
-              </button>
+              </span>
             );
           })}
         </div>

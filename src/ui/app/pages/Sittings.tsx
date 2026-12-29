@@ -1,5 +1,5 @@
-// Sittings view — day-grouped sitting log with color-coded platform marks, signal filters with live counts,
-// icon+delta signal badges, readable 16px Spark-Strip, and expandable sitting detail / delete.
+// Sittings view — day-grouped sitting log with color-coded platform marks, unified filters,
+// honest filtered-vs-full day totals, coexisting signal badges, and responsive exact Spark-Strip.
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 
@@ -11,7 +11,7 @@ import { copy } from '../../copy';
 import { formatClock, formatDayShort, formatDuration, formatPercent } from '../../format';
 import { cn } from '../../lib/cn';
 import { RANGE_DAYS } from '../../summarize';
-import { PlatformTrail, SignalBadge } from '../platformMarks';
+import { PlatformTrail, SignalBadges } from '../platformMarks';
 import { RANGE_KINDS, type AppRangeKind } from '../router';
 import { SparkStrip } from '../SparkStrip';
 import { SittingDetail } from './SittingDetail';
@@ -34,7 +34,7 @@ const PAGE_SIZE = 30;
 
 function matchesSignal(sitting: SittingWeight, filter: SignalFilter): boolean {
   if (filter === 'pulls') return sitting.isDeepPull;
-  if (filter === 'rebounds') return sitting.run.rebound;
+  if (filter === 'rebounds') return sitting.run.returnedAfterMs !== undefined;
   if (filter === 'hops') return sitting.run.platforms.length > 1;
   if (filter === 'late') return sitting.pastWindDown;
   return true;
@@ -47,7 +47,7 @@ export function SittingsPage({
   platform,
   windDownMinutes,
   pullThresholdMs,
-  quietMode,
+  quietMode: _quietMode,
   onRangeKind,
   onPlatform,
   onDeleteSitting,
@@ -61,7 +61,7 @@ export function SittingsPage({
     setExpandedId(undefined);
   }, [anchorDate, rangeKind, platform, signalFilter]);
 
-  const baseSittings = useMemo(() => {
+  const allWindowSittings = useMemo(() => {
     const days = RANGE_DAYS[rangeKind];
     const fromDate = addDays(anchorDate, -(days - 1));
     const out: SittingWeight[] = [];
@@ -69,33 +69,38 @@ export function SittingsPage({
     for (let offset = totalDays - 1; offset >= 0; offset--) {
       const date = addDays(fromDate, offset);
       const day = buildDayWeight(runsByDate, date, windDownMinutes, pullThresholdMs);
-      for (let i = day.sittings.length - 1; i >= 0; i--) {
-        const sitting = day.sittings[i]!;
-        if (!platform || sitting.run.platforms.includes(platform)) out.push(sitting);
-      }
+      for (let i = day.sittings.length - 1; i >= 0; i--) out.push(day.sittings[i]!);
     }
     return out;
-  }, [runsByDate, anchorDate, rangeKind, platform, windDownMinutes, pullThresholdMs]);
+  }, [runsByDate, anchorDate, rangeKind, windDownMinutes, pullThresholdMs]);
 
-  const counts = useMemo(() => ({
-    all: baseSittings.length,
-    pulls: baseSittings.filter((s) => s.isDeepPull).length,
-    rebounds: baseSittings.filter((s) => s.run.rebound).length,
-    hops: baseSittings.filter((s) => s.run.platforms.length > 1).length,
-    late: baseSittings.filter((s) => s.pastWindDown).length,
-  }), [baseSittings]);
-
-  const sittings = useMemo(
-    () => (signalFilter === 'all' ? baseSittings : baseSittings.filter((s) => matchesSignal(s, signalFilter))),
-    [baseSittings, signalFilter],
+  const platformSittings = useMemo(
+    () => (platform ? allWindowSittings.filter((s) => s.run.platforms.includes(platform)) : allWindowSittings),
+    [allWindowSittings, platform],
   );
 
-  const dayTotals = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const s of sittings) map.set(s.run.date, (map.get(s.run.date) ?? 0) + s.run.activeMs);
-    return map;
-  }, [sittings]);
+  const counts = useMemo(() => ({
+    all: platformSittings.length,
+    pulls: platformSittings.filter((s) => s.isDeepPull).length,
+    rebounds: platformSittings.filter((s) => s.run.returnedAfterMs !== undefined).length,
+    hops: platformSittings.filter((s) => s.run.platforms.length > 1).length,
+    late: platformSittings.filter((s) => s.pastWindDown).length,
+  }), [platformSittings]);
 
+  const sittings = useMemo(
+    () => (signalFilter === 'all' ? platformSittings : platformSittings.filter((s) => matchesSignal(s, signalFilter))),
+    [platformSittings, signalFilter],
+  );
+
+  const { fullDayTotals, shownDayTotals } = useMemo(() => {
+    const full = new Map<string, number>();
+    const shown = new Map<string, number>();
+    for (const s of allWindowSittings) full.set(s.run.date, (full.get(s.run.date) ?? 0) + s.run.activeMs);
+    for (const s of sittings) shown.set(s.run.date, (shown.get(s.run.date) ?? 0) + s.run.activeMs);
+    return { fullDayTotals: full, shownDayTotals: shown };
+  }, [allWindowSittings, sittings]);
+
+  const isFiltered = signalFilter !== 'all' || platform !== undefined;
   const totalMs = sittings.reduce((sum, s) => sum + s.run.activeMs, 0);
   const watchedTotal = sittings.reduce((sum, s) => sum + s.watchedCount, 0);
   const skippedTotal = sittings.reduce((sum, s) => sum + s.fastSkips, 0);
@@ -110,7 +115,7 @@ export function SittingsPage({
           <div className="flex flex-wrap items-baseline gap-5">
             <h1 className="m-0 font-mono text-3xl font-medium tracking-tight">{formatDuration(totalMs)}</h1>
             <span className="text-sm text-muted-foreground">
-              {sittings.length} {sittings.length === 1 ? 'sitting' : 'sittings'}
+              {sittings.length} {sittings.length === 1 ? 'sitting' : 'sittings'}{isFiltered ? ' matching' : ''}
               {watchedTotal + skippedTotal > 0 ? ` — ${formatPercent(skippedTotal / (watchedTotal + skippedTotal))} skips <3s` : ''}
             </span>
           </div>
@@ -131,37 +136,36 @@ export function SittingsPage({
             ))}
           </div>
         </div>
-
-        <SittingsFilterBar
-          signalFilter={signalFilter}
-          counts={counts}
-          platform={platform}
-          onSignalFilter={setSignalFilter}
-          onPlatform={onPlatform}
-        />
+        <SittingsFilterBar signalFilter={signalFilter} counts={counts} platform={platform} onSignalFilter={setSignalFilter} onPlatform={onPlatform} />
       </div>
 
       {sittings.length === 0 ? (
         <p className="py-8 text-sm text-muted-foreground">No sittings match this filter.</p>
       ) : (
         <div className="flex flex-col">
-          <div className="grid grid-cols-[118px_138px_72px_1fr_144px] gap-x-4 pb-2 text-xs text-muted-foreground">
+          <div className="grid grid-cols-[112px_72px_68px_1fr_176px] gap-x-4 px-2.5 pb-2 text-xs text-muted-foreground">
             <span>Window</span>
-            <span>Platform</span>
+            <span>App</span>
             <span className="text-right">Active</span>
             <span>Reels &amp; &lt;3s skips</span>
-            <span className="text-right">Signal</span>
+            <span className="text-right">Signals</span>
           </div>
           {visible.map((sitting, index) => {
             const expanded = expandedId === sitting.run.id;
             const prevDate = index > 0 ? visible[index - 1]!.run.date : undefined;
             const showDayHeader = sitting.run.date !== prevDate;
+            const dayFull = fullDayTotals.get(sitting.run.date) ?? 0;
+            const dayShown = shownDayTotals.get(sitting.run.date) ?? 0;
             return (
               <Fragment key={sitting.run.id}>
                 {showDayHeader ? (
                   <div className="mt-3 flex items-baseline justify-between border-y bg-surface/65 px-2.5 py-1.5 text-xs first:mt-0">
                     <span className="font-mono font-medium text-foreground">{formatDayShort(sitting.run.date)}</span>
-                    <span className="font-mono text-muted-foreground">{formatDuration(dayTotals.get(sitting.run.date) ?? 0)}</span>
+                    <span className="font-mono text-muted-foreground">
+                      {isFiltered && dayShown < dayFull
+                        ? `${formatDuration(dayShown)} matching · ${formatDuration(dayFull)} day total`
+                        : formatDuration(dayFull)}
+                    </span>
                   </div>
                 ) : null}
                 <div className="border-b">
@@ -169,22 +173,20 @@ export function SittingsPage({
                     type="button"
                     onClick={() => setExpandedId(expanded ? undefined : sitting.run.id)}
                     aria-expanded={expanded}
-                    className="grid w-full cursor-pointer grid-cols-[118px_138px_72px_1fr_144px] items-center gap-x-4 px-2.5 py-3 text-left text-sm transition-colors hover:bg-[var(--hover-surface)] motion-reduce:transition-none"
+                    className="grid w-full cursor-pointer grid-cols-[112px_72px_68px_1fr_176px] items-center gap-x-4 px-2.5 py-3 text-left text-sm transition-colors hover:bg-[var(--hover-surface)] motion-reduce:transition-none"
                   >
                     <span className="font-mono text-xs text-muted-foreground">{formatClock(sitting.run.start)}–{formatClock(sitting.run.end)}</span>
-                    <PlatformTrail sitting={sitting} />
+                    <PlatformTrail sitting={sitting} iconOnly />
                     <span className={cn('text-right font-mono font-medium', sitting.isDeepPull && 'text-pull-watched')}>{formatDuration(sitting.run.activeMs)}</span>
-                    <span className="flex items-center gap-3 overflow-hidden">
+                    <span className="flex min-w-0 items-center gap-3 overflow-hidden">
                       <SparkStrip sitting={sitting} height={16} />
-                      {!quietMode ? (
-                        <span className="inline-flex items-center gap-2 truncate font-mono text-xs text-muted-foreground">
-                          <span className="text-foreground">{sitting.watchedCount}</span>
-                          {sitting.fastSkips > 0 ? <span className="rounded-[2px] bg-surface px-1.5 py-0.5 text-[11px]">{sitting.fastSkips} &lt;3s</span> : null}
-                        </span>
-                      ) : null}
+                      <span className="inline-flex shrink-0 items-center gap-2 font-mono text-xs text-muted-foreground">
+                        <span className="text-foreground">{sitting.watchedCount}</span>
+                        {sitting.fastSkips > 0 ? <span className="rounded-[2px] bg-surface px-1.5 py-0.5 text-[11px]">{sitting.fastSkips} &lt;3s</span> : null}
+                      </span>
                     </span>
                     <span className="flex justify-end">
-                      <SignalBadge sitting={sitting} windDownMinutes={windDownMinutes} pullThresholdMs={pullThresholdMs} />
+                      <SignalBadges sitting={sitting} windDownMinutes={windDownMinutes} pullThresholdMs={pullThresholdMs} />
                     </span>
                   </button>
                   {expanded ? (

@@ -1,4 +1,4 @@
-/* Hallmark · doomgauge-daylight-instrument · genre: modern-minimal · theme: custom · nav: edge-aligned · footer: colophon · hero: stage · posture: restrained */
+/* DoomGauge landing tokens: Daylight Paper default, Warm Studio Dark, and Quiet low-contrast lens. */
 @import 'tailwindcss';
 
 @font-face {
@@ -20,7 +20,6 @@
 :root {
   color-scheme: light;
 
-  /* Warm Daylight Paper default — tactile instrument surface, not Linear dark dev-tool */
   --bg: #f5f2eb;
   --surface: #ebe6dc;
   --raised: #fbf9f5;
@@ -47,7 +46,6 @@
   --reel-ink: #f2efe9;
   --reel-muted: #a69f93;
 
-  /* Warm editorial syntax highlighting tokens (light daylight paper) */
   --syn-key: #1f4ea8;
   --syn-string: #2c6e49;
   --syn-number: #b44726;
@@ -57,7 +55,6 @@
   --syn-comment: #787064;
   --syn-highlight-bg: rgba(37, 87, 199, 0.09);
 
-  /* Warm Studio Dark tokens declared inside :root */
   --dark-bg: #141311;
   --dark-surface: #1d1b18;
   --dark-raised: #24211d;
@@ -87,20 +84,27 @@
   --dark-syn-comment: #8e867b;
   --dark-syn-highlight-bg: rgba(90, 143, 247, 0.14);
 
-  /* Quiet / low-contrast lens tokens */
   --quiet-light-bg: #efede7;
   --quiet-light-text: #2f2b25;
   --quiet-light-watched: #555048;
+  --quiet-light-skipped: #d4d0c7;
   --quiet-light-pull: #4c6288;
   --quiet-light-pull-skip: #c7cdd8;
   --quiet-light-bedtime: #8f5650;
+  --quiet-light-yt: #94635e;
+  --quiet-light-ig: #7b6f91;
+  --quiet-light-fb: #556a8c;
 
   --quiet-dark-bg: #181715;
   --quiet-dark-text: #d6d0c6;
   --quiet-dark-watched: #aba498;
+  --quiet-dark-skipped: #2f2c27;
   --quiet-dark-pull: #7e92b5;
   --quiet-dark-pull-skip: #2c3544;
   --quiet-dark-bedtime: #b57e78;
+  --quiet-dark-yt: #b07f79;
+  --quiet-dark-ig: #9489ab;
+  --quiet-dark-fb: #7e92b5;
 
   --font-sans: 'Golos Text', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: 'Spline Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
@@ -142,18 +146,26 @@
   --bg: var(--quiet-light-bg);
   --text: var(--quiet-light-text);
   --watched: var(--quiet-light-watched);
+  --skipped: var(--quiet-light-skipped);
   --pull-watched: var(--quiet-light-pull);
   --pull-skipped: var(--quiet-light-pull-skip);
   --bedtime: var(--quiet-light-bedtime);
+  --platform-youtube: var(--quiet-light-yt);
+  --platform-instagram: var(--quiet-light-ig);
+  --platform-facebook: var(--quiet-light-fb);
 }
 
 :root[data-quiet='true'][data-theme='dark'] {
   --bg: var(--quiet-dark-bg);
   --text: var(--quiet-dark-text);
   --watched: var(--quiet-dark-watched);
+  --skipped: var(--quiet-dark-skipped);
   --pull-watched: var(--quiet-dark-pull);
   --pull-skipped: var(--quiet-dark-pull-skip);
   --bedtime: var(--quiet-dark-bedtime);
+  --platform-youtube: var(--quiet-dark-yt);
+  --platform-instagram: var(--quiet-dark-ig);
+  --platform-facebook: var(--quiet-dark-fb);
 }
 
 @theme inline {

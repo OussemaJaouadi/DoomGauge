@@ -114,7 +114,7 @@ export function TrendsPage({ visits, uptime, markers, anchorDate, config, pullTh
             <span className="text-xs text-muted-foreground">Inside deep pulls (≥{pullMin}m)</span>
             <span className="font-mono text-3xl font-medium tracking-tight text-pull-watched">{formatPercent(stats.pullShare)}</span>
             <span className="text-xs text-muted-foreground">
-              {stats.p75 ? `Personal p75 sitting: ${formatDuration(stats.p75)}` : 'Share of foreground reel time'}
+              {stats.p75 ? `75% of sittings under ${formatDuration(stats.p75)}` : 'Share of foreground reel time'}
               {stats.hops > 0 ? ` · ${stats.hops} app hops` : ''}
             </span>
           </div>
@@ -147,8 +147,11 @@ export function TrendsPage({ visits, uptime, markers, anchorDate, config, pullTh
 
       <div className="grid grid-cols-1 gap-12 xl:grid-cols-2">
         <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-sm font-medium">Weekday rhythm</h2>
-          <Bars values={stats.profile} labels={WEEKDAYS} format={formatDuration} mean />
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="m-0 text-sm font-medium">Weekday rhythm</h2>
+            <span className="text-xs text-muted-foreground">Calendar mean (includes quiet days)</span>
+          </div>
+          <Bars values={stats.profile} labels={WEEKDAYS} format={formatDuration} mean durationAxis />
         </section>
 
         <section className="flex flex-col gap-3">

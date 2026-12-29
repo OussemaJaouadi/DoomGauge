@@ -1,4 +1,5 @@
-// Filter strip for Sittings: signal filter chips with live counts + color-coded platform toggles.
+// Unified filter strip for Sittings: signal chips with live counts + color-coded platform chips
+// sharing one consistent active-chip visual language.
 
 import { PLATFORMS, type Platform } from '../../../shared/visit';
 import { copy } from '../../copy';
@@ -23,6 +24,10 @@ interface SittingsFilterBarProps {
   onPlatform: (platform?: Platform) => void;
 }
 
+const CHIP_BASE = 'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border px-2.5 transition-colors disabled:cursor-default disabled:opacity-40 motion-reduce:transition-none';
+const CHIP_ACTIVE = 'border-foreground bg-foreground font-medium text-background';
+const CHIP_IDLE = 'border-border text-muted-foreground hover:border-border-strong hover:text-foreground';
+
 export function SittingsFilterBar({ signalFilter, counts, platform, onSignalFilter, onPlatform }: SittingsFilterBarProps) {
   const signalChips: readonly { id: SignalFilter; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: counts.all },
@@ -44,10 +49,7 @@ export function SittingsFilterBar({ signalFilter, counts, platform, onSignalFilt
               onClick={() => onSignalFilter(chip.id)}
               aria-pressed={active}
               disabled={chip.id !== 'all' && chip.count === 0}
-              className={cn(
-                'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[3px] border px-2.5 transition-colors disabled:cursor-default disabled:opacity-40 motion-reduce:transition-none',
-                active ? 'border-foreground bg-foreground font-medium text-background' : 'border-border text-muted-foreground hover:border-border-strong hover:text-foreground',
-              )}
+              className={cn(CHIP_BASE, active ? CHIP_ACTIVE : CHIP_IDLE)}
             >
               <span>{chip.label}</span>
               <span className={cn('font-mono text-[11px]', active ? 'opacity-80' : 'text-muted-foreground')}>{chip.count}</span>
@@ -61,28 +63,25 @@ export function SittingsFilterBar({ signalFilter, counts, platform, onSignalFilt
           type="button"
           onClick={() => onPlatform(undefined)}
           aria-pressed={platform === undefined}
-          className={cn(
-            'inline-flex h-7 cursor-pointer items-center rounded-[3px] border px-2.5 transition-colors motion-reduce:transition-none',
-            platform === undefined ? 'border-foreground bg-surface font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}
+          className={cn(CHIP_BASE, platform === undefined ? CHIP_ACTIVE : CHIP_IDLE)}
         >
           All apps
         </button>
-        {PLATFORMS.map((entry) => (
-          <button
-            key={entry}
-            type="button"
-            onClick={() => onPlatform(entry)}
-            aria-pressed={platform === entry}
-            className={cn(
-              'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[3px] border px-2.5 transition-colors motion-reduce:transition-none',
-              platform === entry ? 'border-foreground bg-surface font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <PlatformIcon platform={entry} size={13} />
-            <span>{copy.platforms[entry]}</span>
-          </button>
-        ))}
+        {PLATFORMS.map((entry) => {
+          const active = platform === entry;
+          return (
+            <button
+              key={entry}
+              type="button"
+              onClick={() => onPlatform(entry)}
+              aria-pressed={active}
+              className={cn(CHIP_BASE, active ? CHIP_ACTIVE : CHIP_IDLE)}
+            >
+              <PlatformIcon platform={entry} size={13} />
+              <span>{copy.platforms[entry]}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

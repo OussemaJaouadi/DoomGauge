@@ -3,6 +3,8 @@ import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 
 import appCss from '../styles/app.css?url';
 
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('doomgauge.web.theme');var t=(s==='dark'||s==='light')?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('doomgauge.web.quiet')==='1')document.documentElement.setAttribute('data-quiet','true');}catch(e){}})();`;
+
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -35,9 +37,10 @@ export const Route = createRootRoute({
 
 function RootDocument() {
   return (
-    <html lang="en" data-theme="light" className="overflow-x-clip">
+    <html lang="en" data-theme="light" suppressHydrationWarning className="overflow-x-clip">
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen overflow-x-clip bg-background text-foreground antialiased">
         <LazyMotion features={domAnimation}>

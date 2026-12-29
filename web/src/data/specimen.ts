@@ -36,7 +36,6 @@ export interface SpecimenDay {
   label: string;
   dateLabel: string;
   weekdayMedianMin: number;
-  marker?: 'headache' | 'low energy';
   /** 24-hour ghost weekday baseline heights (0..100). */
   ghostHours: number[];
   sittings: SpecimenSitting[];
@@ -251,7 +250,6 @@ export const SPECIMEN_DAYS: SpecimenDay[] = [
     label: 'Quiet / headache day',
     dateLabel: 'Sun 14',
     weekdayMedianMin: 41,
-    marker: 'headache',
     ghostHours: GHOST_WEEKDAY,
     sittings: [
       {
@@ -290,17 +288,15 @@ export function formatMinClock(min: number): string {
   return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
 }
 
-export function spillMinutes(sitting: SpecimenSitting, windDown: WindDownValue): number {
-  if (windDown <= 0) return 0;
-  const endMin = sitting.startMin + sitting.wallSec / 60;
-  if (endMin > windDown) return Math.max(1, Math.round(endMin - windDown));
-  return 0;
-}
-
 export const REAL_MANIFEST_JSON = `{
   "manifest_version": 3,
   "name": "DoomGauge",
   "version": "1.0.0",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": ["alarms"],
   "host_permissions": [
     "https://www.youtube.com/*",
@@ -311,9 +307,34 @@ export const REAL_MANIFEST_JSON = `{
     "open-app": {
       "suggested_key": {
         "default": "Alt+Shift+D"
-      }
+      },
+      "description": "Open DoomGauge"
     }
-  }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "DoomGauge",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.facebook.com/*"],
+      "run_at": "document_idle",
+      "js": ["content-scripts/facebook.js"]
+    },
+    {
+      "matches": ["https://www.instagram.com/*"],
+      "run_at": "document_idle",
+      "js": ["content-scripts/instagram.js"]
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "run_at": "document_idle",
+      "js": ["content-scripts/youtube.js"]
+    }
+  ]
 }`;
 
 export const SAMPLE_PATTERN_BRIEF = `---

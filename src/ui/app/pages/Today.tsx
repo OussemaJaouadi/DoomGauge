@@ -1,5 +1,5 @@
-// Today view — The Weight Canvas v3: honest figure + 1-line summary, Weight <-> 24h Clock ribbon
-// with 6% Ghost Weekday Baseline, Spark-Strip + Behavioral Signature bar, Quiet mode, and Day Markers.
+// Today view — The Weight Canvas v3: honest figure + reel-time summary, Weight <-> 24h Clock ribbon,
+// exact Spark-Strip, Quiet low-contrast lens (preserves all data), and optional Day Markers.
 
 import { useEffect, useState } from 'react';
 
@@ -7,7 +7,7 @@ import { DAY_MARKERS, formatWindDownLabel, type DayMarker, type DayMarkers } fro
 import type { CircadianAnchor, WeekdayBaseline } from '../../analysis/baselines';
 import { minutesPastWindDown, type DayWeight, type SittingWeight } from '../../analysis/weight';
 import { copy } from '../../copy';
-import { formatClock, formatDuration, formatPercent } from '../../format';
+import { formatClock, formatDuration, formatPercent, formatWeekdayShort } from '../../format';
 import { cn } from '../../lib/cn';
 import { AnimatedNumber } from '../../motion';
 import { DeltaBadge, PlatformTrail } from '../platformMarks';
@@ -38,7 +38,7 @@ function summaryLine(day: DayWeight, pullThresholdMs: number): string {
   const thresholdMin = Math.round(pullThresholdMs / 60_000);
   if (day.pullsCount > 0) {
     const noun = day.pullsCount === 1 ? 'One deep pull' : `${day.pullsCount} pulls`;
-    return `${noun} took ${formatPercent(day.pullShare)} of the day.`;
+    return `${noun} took ${formatPercent(day.pullShare)} of today’s reel time.`;
   }
   if (day.returns15 >= 3) {
     return `${day.breaksCount} short breaks, ${day.returns15} quick rebounds (≤15m).`;
@@ -51,7 +51,7 @@ function signatureTokens(sitting: SittingWeight): string[] {
   const out: string[] = [];
   if (sitting.mutedShare >= 0.5) out.push(`muted ${formatPercent(sitting.mutedShare)}`);
   if (sitting.run.passes > 0) out.push(`${sitting.run.passes} passed`);
-  if (sitting.longestBlur >= 5) out.push(`blur ×${sitting.longestBlur}`);
+  if (sitting.longestBlur >= 5) out.push(`${sitting.longestBlur} skips in a row`);
   if (sitting.loopCount > 0) out.push(`${sitting.loopCount} looped`);
   if (sitting.backCount > 0) out.push(`${sitting.backCount}× back`);
   if (sitting.run.endCause === 'closed') out.push('closed tab');
@@ -66,7 +66,7 @@ export function TodayPage({
   windDownMinutes,
   pullThresholdMs,
   ribbonMode,
-  quietMode,
+  quietMode: _quietMode,
   baseline,
   circadian,
   markers,
@@ -77,13 +77,12 @@ export function TodayPage({
   onSelectDate,
   onOpenSittings,
 }: TodayPageProps) {
-  const defaultId = day.longestPull?.run.id ?? day.sittings[day.sittings.length - 1]?.run.id;
-  const [localId, setLocalId] = useState<string | undefined>(defaultId);
-  const activeId = selectedSittingId ?? localId;
+  const [localId, setLocalId] = useState<string | undefined>(undefined);
+  const activeId = selectedSittingId ?? localId ?? day.longestPull?.run.id ?? day.sittings[day.sittings.length - 1]?.run.id;
 
   useEffect(() => {
-    setLocalId(day.longestPull?.run.id ?? day.sittings[day.sittings.length - 1]?.run.id);
-  }, [day.date, day.longestPull?.run.id, day.sittings]);
+    setLocalId(undefined);
+  }, [day.date]);
 
   const handleSelect = (id: string) => {
     setLocalId(id);
@@ -106,10 +105,10 @@ export function TodayPage({
             </h1>
             <div className="flex flex-col gap-1">
               <p className="m-0 text-base text-muted-foreground">{summaryLine(day, pullThresholdMs)}</p>
-              {!quietMode && baseline ? (
+              {baseline ? (
                 <DeltaBadge
                   deltaMs={day.totalMs - baseline.medianTotalMs}
-                  context={`typical ${new Date(day.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })} (${formatDuration(baseline.medianTotalMs)})`}
+                  context={`typical ${formatWeekdayShort(day.date)} (${formatDuration(baseline.medianTotalMs)})`}
                 />
               ) : null}
             </div>
@@ -125,29 +124,26 @@ export function TodayPage({
                   aria-pressed={ribbonMode === mode}
                   className={cn(
                     'cursor-pointer border-b pb-0.5 font-mono transition-colors motion-reduce:transition-none',
-                    ribbonMode === mode ? 'border-foreground text-foreground font-medium' : 'border-transparent hover:text-foreground',
+                    ribbonMode === mode ? 'border-foreground font-medium text-foreground' : 'border-transparent hover:text-foreground',
                   )}
                 >
                   {mode === 'weight' ? copy.ribbonModes.weight : copy.ribbonModes.clock}
                 </button>
               ))}
             </div>
-            {!quietMode ? (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-hidden="true">
-                <span className="inline-flex items-center gap-1"><span className="inline-block h-[2px] w-2.5 bg-watched" />Settled</span>
-                <span className="inline-flex items-center gap-1"><span className="inline-block h-[2px] w-2.5 bg-skipped" />&lt;3s</span>
-                <span className="inline-flex items-center gap-1"><span className="inline-block h-[2px] w-2.5 bg-pull-watched" />≥{pullMin}m</span>
-                {windDownMinutes > 0 ? <span className="inline-flex items-center gap-1"><span className="inline-block h-[2px] w-2.5 bg-bedtime" />Past {windDownLabel}</span> : null}
-              </div>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-hidden="true">
+              <span className="inline-flex items-center gap-1"><span className="inline-block h-[2px] w-2.5 bg-watched" />Break (&lt;{pullMin}m)</span>
+              <span className="inline-flex items-center gap-1"><span className="inline-block h-[2px] w-2.5 bg-pull-watched" />≥{pullMin}m pull</span>
+              {windDownMinutes > 0 ? <span className="inline-flex items-center gap-1"><span className="inline-block h-[2px] w-2.5 bg-bedtime" />Past {windDownLabel}</span> : null}
+            </div>
           </div>
         </div>
 
-        <WeightRibbon day={day} selectedId={selected?.run.id} onSelect={handleSelect} height={quietMode ? 104 : 132} mode={ribbonMode} baseline={baseline} />
+        <WeightRibbon day={day} selectedId={selected?.run.id} onSelect={handleSelect} height={124} mode={ribbonMode} baseline={baseline} />
 
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-y py-3.5 text-sm">
           {selected ? (
-            <div className="flex flex-col gap-1.5">
+            <div className="flex min-w-0 flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs sm:text-sm">
                 <span className="font-medium text-foreground">{formatClock(selected.run.start)}–{formatClock(selected.run.end)}</span>
                 <PlatformTrail sitting={selected} />
@@ -156,8 +152,10 @@ export function TodayPage({
                 {selectedSpillMin > 0 ? <span className="text-bedtime">+{selectedSpillMin}m past {windDownLabel}</span> : null}
                 <SparkStrip sitting={selected} height={16} />
               </div>
-              {!quietMode && signatureTokens(selected).length > 0 ? (
-                <span className="font-mono text-[11px] text-muted-foreground">{signatureTokens(selected).join(' · ')}</span>
+              {signatureTokens(selected).length > 0 ? (
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {signatureTokens(selected).join(' · ')}
+                </span>
               ) : null}
             </div>
           ) : (
@@ -173,7 +171,7 @@ export function TodayPage({
                   aria-pressed={activeMarker === marker}
                   className={cn(
                     'cursor-pointer border-b pb-0.5 transition-colors motion-reduce:transition-none',
-                    activeMarker === marker ? 'border-foreground text-foreground font-medium' : 'border-transparent hover:text-foreground',
+                    activeMarker === marker ? 'border-foreground font-medium text-foreground' : 'border-transparent hover:text-foreground',
                   )}
                 >
                   {copy.dayMarkers[marker]}
@@ -187,17 +185,15 @@ export function TodayPage({
         </div>
       </section>
 
-      {!quietMode ? (
-        <TodayColumns
-          day={day}
-          week={week}
-          windDownMinutes={windDownMinutes}
-          pullThresholdMs={pullThresholdMs}
-          circadian={circadian}
-          markers={markers}
-          onSelectDate={onSelectDate}
-        />
-      ) : null}
+      <TodayColumns
+        day={day}
+        week={week}
+        windDownMinutes={windDownMinutes}
+        pullThresholdMs={pullThresholdMs}
+        circadian={circadian}
+        markers={markers}
+        onSelectDate={onSelectDate}
+      />
     </div>
   );
 }

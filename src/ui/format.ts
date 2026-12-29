@@ -37,6 +37,11 @@ export function formatDayShort(dateKey: string): string {
   return new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric' }).format(localMidnight(dateKey));
 }
 
+/** `Sun` */
+export function formatWeekdayShort(dateKey: string): string {
+  return new Intl.DateTimeFormat(LOCALE, { weekday: 'short' }).format(localMidnight(dateKey));
+}
+
 /** `12 to 18 October`, or `28 September to 4 October` across months. */
 export function formatRangeLabel(fromKey: string, toKey: string): string {
   if (fromKey === toKey) {

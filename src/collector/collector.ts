@@ -195,7 +195,10 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     (visit, droppedSinceAck) => sendWithTimeout(env, { type: 'visit:save', visit, droppedSinceAck }),
     (ack) => {
       grantLease(ack.focused);
-      if (ack.sitting) swSitting = ack.sitting;
+      if (ack.sitting) {
+        swSitting = ack.sitting;
+        sittingId = Math.max(sittingId, ack.sitting.sittingId);
+      }
     },
     env.wall,
   );
@@ -317,8 +320,8 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     outbox.put(final);
     lastSnapshotAt = env.mono();
     if (outbox.busy) {
-      // A checkpoint is in flight and the page may be unloading: post the final state directly too.
-      void sendWithTimeout(env, { type: 'visit:save', visit: final, droppedSinceAck: 0 });
+      // A checkpoint is in flight and the page may be unloading: send urgently through outbox accounting.
+      void outbox.sendUrgent(final);
     }
     void outbox.flush();
   }

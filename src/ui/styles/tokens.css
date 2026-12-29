@@ -44,6 +44,7 @@
   --platform-youtube: #c63b3b;
   --platform-instagram: #7c3aed;
   --platform-facebook: #2967d8;
+  --on-accent: #f8f9fb;
 
   /* Compatibility tokens for shared charts */
   --run: #2967d8;
@@ -159,21 +160,35 @@
   color-scheme: light;
 }
 
-/* Quiet / Headache Lens (Q) — drops saturation peaks and harsh contrast for photophobia days. */
+/* Quiet / Headache Lens (Q) — genuine low-contrast lens across all pigments including platform marks. */
 :root[data-quiet='true'] {
-  --pull-watched: #5f6f8a;
-  --pull-skipped: #9aa3b2;
-  --bedtime: #9e6b6b;
-  --night: #9e6b6b;
-  --run: #5f6f8a;
-  --accent: #5f6f8a;
+  --bg: #e7e9ee;
+  --text: #2c313b;
+  --watched: #4c5463;
+  --skipped: #c6cbd4;
+  --pull-watched: #556887;
+  --pull-skipped: #b8c2d2;
+  --bedtime: #966464;
+  --night: #966464;
+  --run: #556887;
+  --accent: #556887;
+  --platform-youtube: #966464;
+  --platform-instagram: #776c8f;
+  --platform-facebook: #556887;
 }
 
 :root[data-quiet='true'][data-theme='dark'] {
   --bg: #101215;
   --text: #cfd5dd;
-  --watched: #a6b0bd;
+  --watched: #9ca6b5;
+  --skipped: #2b303a;
   --pull-watched: #7b8fad;
-  --pull-skipped: #2b3545;
-  --bedtime: #b07a7a;
+  --pull-skipped: #273242;
+  --bedtime: #ad7b7b;
+  --night: #ad7b7b;
+  --run: #7b8fad;
+  --accent: #7b8fad;
+  --platform-youtube: #ad7b7b;
+  --platform-instagram: #9388ad;
+  --platform-facebook: #7b8fad;
 }

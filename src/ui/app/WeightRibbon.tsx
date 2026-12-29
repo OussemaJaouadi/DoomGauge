@@ -1,6 +1,6 @@
-// The Weight Ribbon (Weight <-> 24h Clock toggle + 6% Ghost Weekday Baseline).
-// Each sitting is one unified accessible button with an inset frame (so <3s skip caps stay visible)
-// and a bottom platform pigment rail for immediate pre-attentive app recognition.
+// The Weight Ribbon (Weight <-> 24h Clock toggle + relative weekday shape backdrop).
+// One unit per channel: bar width = active ms, solid fill = break vs >=15m deep pull,
+// top hairline = past wind-down, bottom rail = platform pigment. (<3s skip counts live in SparkStrip.)
 
 import { localMidnight } from '../../shared/time';
 import type { Platform } from '../../shared/visit';
@@ -64,14 +64,13 @@ function ClockRibbon({
         {baseline ? (
           <div className="pointer-events-none absolute inset-0 flex items-end" aria-hidden="true">
             {baseline.hourMedians.map((ms, hour) => (
-              <span key={hour} className="flex-1 bg-foreground/[0.06]" style={{ height: `${Math.round((ms / maxHour) * 70)}%` }} />
+              <span key={hour} className="flex-1 bg-foreground/[0.06]" style={{ height: `${Math.round((ms / maxHour) * 72)}%` }} />
             ))}
           </div>
         ) : null}
         {day.sittings.map((sitting) => {
           const leftPct = Math.max(0, Math.min(99, ((sitting.run.start - midnight) / DAY_MS) * 100));
           const widthPct = Math.max(0.9, Math.min(100 - leftPct, (sitting.run.wallMs / DAY_MS) * 100));
-          const watchedShare = sitting.run.activeMs > 0 ? sitting.watchedMs / sitting.run.activeMs : 0;
           const selected = sitting.run.id === activeId;
           return (
             <button
@@ -83,20 +82,24 @@ function ClockRibbon({
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
               className={cn(
                 'absolute bottom-0 top-1 flex min-w-[8px] cursor-pointer flex-col justify-end overflow-hidden ring-1 ring-inset ring-border transition-opacity duration-150 motion-reduce:transition-none',
-                sitting.isDeepPull ? 'bg-pull-skipped' : 'bg-skipped',
-                selected ? 'z-20 ring-foreground opacity-100' : 'z-10 opacity-85 hover:opacity-100',
+                sitting.isDeepPull ? 'bg-pull-watched' : 'bg-watched',
+                selected ? 'z-20 ring-foreground opacity-100' : 'z-10 opacity-80 hover:opacity-100',
               )}
             >
               {sitting.pastWindDown ? <span className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-bedtime" aria-hidden="true" /> : null}
-              <span className={cn('block w-full', sitting.isDeepPull ? 'bg-pull-watched' : 'bg-watched')} style={{ height: `${Math.round(watchedShare * 100)}%` }} aria-hidden="true" />
               <PlatformRail platforms={sitting.run.platforms} />
             </button>
           );
         })}
       </div>
-      <div className="flex w-full justify-between font-mono text-[10px] text-muted-foreground">
+      <div className="flex w-full items-baseline justify-between font-mono text-[10px] text-muted-foreground">
         {CLOCK_LABELS.map((tick) => <span key={tick}>{tick}:00</span>)}
       </div>
+      {baseline ? (
+        <span className="font-mono text-[11px] text-muted-foreground">
+          Shaded backdrop: relative hourly shape of your typical weekday ({baseline.sampleDays}w median).
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -117,7 +120,6 @@ export function WeightRibbon({ day, selectedId, onSelect, height = 132, compact 
     <div className="flex w-full items-stretch gap-1.5" role="group" aria-label="Proportional sittings ribbon">
       {day.sittings.map((sitting) => {
         const share = Math.max(0.045, sitting.run.activeMs / day.totalMs);
-        const watchedShare = sitting.run.activeMs > 0 ? sitting.watchedMs / sitting.run.activeMs : 0;
         const selected = sitting.run.id === activeId;
         return (
           <button
@@ -133,13 +135,13 @@ export function WeightRibbon({ day, selectedId, onSelect, height = 132, compact 
               style={{ height }}
               className={cn(
                 'relative flex w-full flex-col justify-end overflow-hidden ring-1 ring-inset ring-border transition-opacity duration-150 motion-reduce:transition-none',
-                sitting.isDeepPull ? 'bg-pull-skipped' : 'bg-skipped',
-                selected ? 'opacity-100 ring-border-strong' : 'opacity-85 group-hover:opacity-100',
+                sitting.isDeepPull ? 'bg-pull-watched' : 'bg-watched',
+                selected ? 'opacity-100 ring-border-strong' : 'opacity-80 group-hover:opacity-100',
               )}
             >
               {sitting.pastWindDown ? (
                 <span
-                  className="pointer-events-none absolute top-0 z-10 h-[2px] bg-bedtime"
+                  className="pointer-events-none absolute top-0 z-10 h-[3px] bg-bedtime"
                   style={{ left: sitting.windDownCutFraction !== undefined ? `${sitting.windDownCutFraction * 100}%` : '0%', right: '0%' }}
                   aria-hidden="true"
                 />
@@ -147,11 +149,6 @@ export function WeightRibbon({ day, selectedId, onSelect, height = 132, compact 
               {sitting.run.hops.map((hop, idx) => (
                 <span key={idx} className="pointer-events-none absolute inset-y-0 z-10 w-[1.5px] bg-background/85" style={{ left: `${Math.round(hop.at * 100)}%` }} aria-hidden="true" />
               ))}
-              <span
-                className={cn('block w-full', sitting.isDeepPull ? 'bg-pull-watched' : 'bg-watched')}
-                style={{ height: `${Math.round(watchedShare * 100)}%` }}
-                aria-hidden="true"
-              />
               <PlatformRail platforms={sitting.run.platforms} />
             </span>
             <span
@@ -159,7 +156,7 @@ export function WeightRibbon({ day, selectedId, onSelect, height = 132, compact 
                 'block w-full truncate border-t-2 pt-1 font-mono transition-colors duration-150 motion-reduce:transition-none',
                 compact ? 'text-[10px]' : 'text-xs',
                 selected
-                  ? sitting.isDeepPull ? 'border-pull-watched text-pull-watched font-medium' : 'border-foreground text-foreground font-medium'
+                  ? sitting.isDeepPull ? 'border-pull-watched font-medium text-pull-watched' : 'border-foreground font-medium text-foreground'
                   : 'border-transparent text-muted-foreground group-hover:text-foreground',
               )}
             >

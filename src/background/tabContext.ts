@@ -26,8 +26,6 @@ export interface TabContext {
   forgetTab(tabId: number): void;
   /** Last non-reel tab the user was on before entering reels (for Safe Exit Ramp). */
   previousNonReelTab(): number | undefined;
-  /** Number of non-reel tab activations in the 2 min before entering reels. */
-  consumeSwitchBurst(now: number): number;
   /** Updates the unified cross-platform sitting spine and returns the current live snapshot. */
   recordVisit(visit: Visit, gapMs: number, now: number): LiveSittingSnapshot;
   /** Current unified sitting snapshot without mutating it. */
@@ -126,11 +124,6 @@ export function createTabContext(): TabContext {
 
     previousNonReelTab() {
       return lastNonReelTabId;
-    },
-
-    consumeSwitchBurst(now) {
-      pruneSwitches(now);
-      return switchTimestamps.length;
     },
 
     recordVisit(visit, gapMs, now) {

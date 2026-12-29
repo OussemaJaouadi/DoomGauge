@@ -155,4 +155,23 @@ describe('Outbox', () => {
     await Promise.all([outbox.flush(), outbox.flush(), outbox.flush()]);
     expect(sent).toHaveLength(1);
   });
+
+  test('sendUrgent preserves droppedSinceAck accounting and invokes onAck', async () => {
+    const bad = visit({ id: '00000000-0000-4000-8000-000000000011' });
+    const final = visit({ id: '00000000-0000-4000-8000-000000000012', revision: 3 });
+    const { outbox, sent, acks } = harness((candidate) =>
+      candidate.id === bad.id
+        ? failure('invalid-request')
+        : ok(candidate),
+    );
+    outbox.put(bad);
+    await outbox.flush();
+    expect(outbox.dropped).toBe(1);
+
+    outbox.put(final);
+    await outbox.sendUrgent(final);
+    expect(sent.map((entry) => entry.dropped)).toEqual([0, 1]);
+    expect(acks).toEqual([{ ok: true, focused: true, revision: 3 }]);
+    expect(outbox.size).toBe(0);
+  });
 });

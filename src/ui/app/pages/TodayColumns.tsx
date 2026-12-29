@@ -1,5 +1,5 @@
 // Three borderless columns below the Weight Ribbon:
-// 1. Breaks vs. pulls (with proportional split bar), 2. Pull-back & sleep edge (with icons + deltas), 3. Last 7 days.
+// 1. Breaks vs. pulls (with proportional split bar), 2. Rebounds & sleep edge, 3. Last 7 days.
 
 import { formatWindDownLabel, type DayMarkers } from '../../../shared/mirror';
 import type { CircadianAnchor } from '../../analysis/baselines';
@@ -30,6 +30,10 @@ export function TodayColumns({ day, week, windDownMinutes, pullThresholdMs, circ
     ? `${circadian.driftMin >= 0 ? '+' : ''}${circadian.driftMin}m vs 14d median`
     : undefined;
 
+  const reboundSub = day.returns15 === 0
+    ? 'None within 15m of closing'
+    : `${day.returns5 > 0 ? `${day.returns5} within 5m` : 'Within 15m of closing'}${day.closedRebounds > 0 ? ` · ${day.closedRebounds} after tab close` : ''}`;
+
   return (
     <section className="grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-12">
       <div className="flex flex-col gap-4">
@@ -43,7 +47,7 @@ export function TodayColumns({ day, week, windDownMinutes, pullThresholdMs, circ
         <div className="flex items-baseline justify-between border-b pb-3.5">
           <div className="flex flex-col gap-1">
             <span className="text-2xl font-medium tracking-tight">{day.breaksCount} {day.breaksCount === 1 ? 'break' : 'breaks'}</span>
-            <span className="text-xs text-muted-foreground">Under {pullMin}m{day.longestBlur >= 5 ? ` · blur ×${day.longestBlur}` : ''}</span>
+            <span className="text-xs text-muted-foreground">Under {pullMin}m{day.longestBlur >= 5 ? ` · ${day.longestBlur} skips in a row` : ''}</span>
           </div>
           <div className="flex flex-col items-end">
             <span className="font-mono text-lg text-foreground">{formatDuration(day.breaksMs)}</span>
@@ -72,14 +76,9 @@ export function TodayColumns({ day, week, windDownMinutes, pullThresholdMs, circ
         <div className="flex items-baseline justify-between border-b pb-3.5">
           <div className="flex flex-col gap-1">
             <span className="text-2xl font-medium tracking-tight">{day.returns15} {day.returns15 === 1 ? 'rebound' : 'rebounds'}</span>
-            <span className="text-xs text-muted-foreground">
-              {day.returns5 > 0 ? `${day.returns5} within 5m` : 'Returned within 15m'}
-              {day.closedRebounds > 0 ? ` · ${day.closedRebounds} after close` : ''}
-            </span>
+            <span className="text-xs text-muted-foreground">{reboundSub}</span>
           </div>
-          <span className="font-mono text-xs text-muted-foreground">
-            {day.longestGapMs > 0 ? `max gap ${formatDuration(day.longestGapMs)}` : '≤15m'}
-          </span>
+          <span className="font-mono text-xs text-muted-foreground">≤15m window</span>
         </div>
         <div className="flex items-baseline justify-between">
           <div className="flex flex-col gap-1">

@@ -1,5 +1,5 @@
-// 16px Sitting Spark-Strip Barcode — readable sequence of settled reels vs <3s fast skips,
-// with crisp vertical hop seam markers (replacing tiny invisible top dots).
+// Responsive inline-SVG Sitting Spark-Strip — one bar per reel visit (exact count, no sampling),
+// scaled cleanly to fit narrow containers, with vertical crimson hop seams.
 
 import { classify } from '../analysis/classify';
 import type { SittingWeight } from '../analysis/weight';
@@ -11,55 +11,64 @@ interface SparkStripProps {
   className?: string;
 }
 
-const MAX_BARS = 64;
+const BAR_W = 3.5;
+const GAP = 2;
+const HOP_W = 1.5;
 
 export function SparkStrip({ sitting, height = 16, className }: SparkStripProps) {
   const visits = sitting.run.visits;
   if (visits.length === 0) {
     return null;
   }
-  const step = visits.length > MAX_BARS ? visits.length / MAX_BARS : 1;
-  const count = Math.min(visits.length, MAX_BARS);
-  const bars: { key: string; h: number; skip: boolean; loop: boolean; hop: boolean }[] = [];
-  let prevPlatform = visits[0]!.platform;
 
-  for (let i = 0; i < count; i++) {
-    const visit = visits[Math.floor(i * step)]!;
+  let cursor = 0;
+  let prevPlatform = visits[0]!.platform;
+  const rects: { key: string; x: number; w: number; h: number; fill: string }[] = [];
+
+  for (let i = 0; i < visits.length; i++) {
+    const visit = visits[i]!;
+    if (i > 0 && visit.platform !== prevPlatform) {
+      rects.push({ key: `hop-${visit.id}`, x: cursor, w: HOP_W, h: height, fill: 'var(--bedtime)' });
+      cursor += HOP_W + GAP;
+    }
+    prevPlatform = visit.platform;
     const cls = classify(visit);
     const skip = cls === 'skip';
     const loop = cls === 'loop' || (visit.loops ?? 0) > 0;
-    const hop = i > 0 && visit.platform !== prevPlatform;
-    prevPlatform = visit.platform;
-    const h = skip ? 0.28 : cls === 'skim' ? 0.62 : 1;
-    bars.push({ key: visit.id, h, skip, loop, hop });
+    const frac = skip ? 0.28 : cls === 'skim' ? 0.62 : 1;
+    const fill = skip
+      ? sitting.isDeepPull ? 'var(--pull-skipped)' : 'var(--skipped)'
+      : loop
+        ? 'var(--text)'
+        : sitting.isDeepPull ? 'var(--pull-watched)' : 'var(--watched)';
+    rects.push({ key: visit.id, x: cursor, w: BAR_W, h: Math.max(3, Math.round(frac * height)), fill });
+    cursor += BAR_W + GAP;
   }
 
+  const totalW = Math.max(1, cursor - GAP);
+  const maxRenderW = Math.min(260, totalW);
+
   return (
-    <span
-      className={cn('inline-flex items-end gap-[2px]', className)}
-      style={{ height }}
+    <svg
+      width={maxRenderW}
+      height={height}
+      viewBox={`0 0 ${totalW} ${height}`}
+      preserveAspectRatio="none"
+      className={cn('block max-w-full shrink', className)}
       role="img"
-      aria-label={`${sitting.watchedCount} settled, ${sitting.fastSkips} fast skips`}
+      aria-label={`${visits.length} reels: ${sitting.watchedCount} settled, ${sitting.fastSkips} fast skips under 3 seconds`}
     >
-      {bars.map((bar) => (
-        <span key={bar.key} className="inline-flex h-full items-end gap-[2px]">
-          {bar.hop ? <span className="h-full w-[1.5px] bg-bedtime/80" aria-hidden="true" /> : null}
-          <span className="flex h-full w-[3.5px] flex-none flex-col justify-end">
-            <span
-              className={cn(
-                'block w-full rounded-[0.5px]',
-                bar.skip
-                  ? sitting.isDeepPull ? 'bg-pull-skipped' : 'bg-skipped'
-                  : bar.loop
-                    ? 'bg-foreground'
-                    : sitting.isDeepPull ? 'bg-pull-watched' : 'bg-watched',
-              )}
-              style={{ height: `${Math.round(bar.h * 100)}%` }}
-              aria-hidden="true"
-            />
-          </span>
-        </span>
+      {rects.map((bar) => (
+        <rect
+          key={bar.key}
+          x={bar.x}
+          y={height - bar.h}
+          width={bar.w}
+          height={bar.h}
+          rx={0.5}
+          fill={bar.fill}
+        />
       ))}
-    </span>
+    </svg>
   );
 }

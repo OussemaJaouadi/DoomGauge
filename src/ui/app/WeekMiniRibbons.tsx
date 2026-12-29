@@ -1,4 +1,4 @@
-// 7-day stacked mini-ribbons with a 7-day median dashed reference anchor and Day Marker badges.
+// 7-day stacked mini-ribbons with an honestly labeled median reference line and thin late-edge hairlines.
 
 import type { DayMarkers } from '../../shared/mirror';
 import { localMidnight } from '../../shared/time';
@@ -20,8 +20,9 @@ interface WeekMiniRibbonsProps {
 export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, height = 88 }: WeekMiniRibbonsProps) {
   const maxMs = Math.max(1, ...days.map((day) => day.totalMs));
   const activeTotals = days.map((d) => d.totalMs).filter((ms) => ms > 0);
-  const weekMedian = median(activeTotals);
-  const medianPct = weekMedian !== undefined && maxMs > 0 ? Math.min(96, Math.max(6, (weekMedian / maxMs) * 100)) : undefined;
+  const hasZeroDays = activeTotals.length < days.length;
+  const refMedian = median(activeTotals);
+  const medianPct = refMedian !== undefined && maxMs > 0 ? Math.min(96, Math.max(6, (refMedian / maxMs) * 100)) : undefined;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -49,11 +50,12 @@ export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, hei
                           key={sitting.run.id}
                           style={{ flex: `${Math.max(0.06, sitting.run.activeMs / Math.max(1, day.totalMs))} 1 0%` }}
                           className={cn(
-                            'block w-full',
+                            'relative block w-full',
                             sitting.isDeepPull ? 'bg-pull-watched' : active ? 'bg-watched' : 'bg-muted-foreground/60',
-                            sitting.pastWindDown && 'border-t-2 border-bedtime',
                           )}
-                        />
+                        >
+                          {sitting.pastWindDown ? <span className="absolute inset-x-0 top-0 h-[1.5px] bg-bedtime" aria-hidden="true" /> : null}
+                        </span>
                       ))}
                     </span>
                   ) : (
@@ -80,8 +82,10 @@ export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, hei
           })}
         </div>
       </div>
-      {weekMedian !== undefined ? (
-        <span className="font-mono text-[11px] text-muted-foreground">dashed line: 7d median ({formatDuration(weekMedian)})</span>
+      {refMedian !== undefined ? (
+        <span className="font-mono text-[11px] text-muted-foreground">
+          dashed: {hasZeroDays ? 'active-day' : '7-day'} median ({formatDuration(refMedian)})
+        </span>
       ) : null}
     </div>
   );

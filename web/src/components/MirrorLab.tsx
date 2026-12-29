@@ -1,5 +1,4 @@
-// Interactive simulator of DoomGauge's opt-in closed Shadow DOM Reel Mirror,
-// staged inside a realistic matte short-form video frame instead of an empty wireframe rectangle.
+// Interactive simulator of DoomGauge's opt-in Reel Mirror (Doorway pulse, 3s Airlock, 3px Edge, Counter).
 
 import { Tabs } from '@base-ui/react/tabs';
 import { AnimatePresence, m } from 'motion/react';
@@ -47,19 +46,9 @@ export function MirrorLab() {
     return () => clearTimeout(t);
   }, [tab, airlockOpen, countdown]);
 
-  const frameCaption =
-    tab === 'doorway'
-      ? 'Hidden during steady playback. Surfaces for 2.8 s only at behavioral seams.'
-      : tab === 'airlock'
-        ? 'Press Esc or the close icon to dismiss immediately.'
-        : tab === 'edge'
-          ? '3 px right edge. Solid during audio, dashed when muted or fast-skipping.'
-          : 'Cross-platform sitting total in one corner. Click once to hide.';
-
   return (
     <section id="mirror" className="grid grid-cols-1 gap-10 py-20 lg:grid-cols-[400px_minmax(0,1fr)] lg:items-center lg:gap-16">
-      {/* Left: Realistic Matte Reel Stage (swaps left/right rhythm from hero) */}
-      <figure className="m-0 flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <div
           tabIndex={tab === 'airlock' && airlockOpen ? 0 : -1}
           onKeyDown={(e) => {
@@ -75,18 +64,16 @@ export function MirrorLab() {
           }}
           className="relative flex h-[410px] w-full flex-col justify-between overflow-hidden rounded-[16px] border border-border-strong p-5"
         >
-          {/* Top reel bar */}
           <div className="flex items-center justify-between gap-3 text-xs">
             <span className="inline-flex min-w-0 items-center gap-2">
               <PlatformMark platform="youtube" size={14} className="shrink-0" />
               <span className="truncate opacity-85">Shorts feed</span>
             </span>
             <span className="shrink-0 whitespace-nowrap rounded-full border border-white/15 px-2.5 py-0.5 text-[11px] opacity-75">
-              Shadow DOM
+              Isolated overlay
             </span>
           </div>
 
-          {/* Subtle ambient reel scene cue (play progress + right-hand silent action column) */}
           <div className="flex items-end justify-between gap-4 pb-10 pt-16" aria-hidden="true">
             <div className="flex max-w-[230px] flex-col gap-2">
               <span className="text-xs opacity-60">@studio_clip</span>
@@ -103,10 +90,10 @@ export function MirrorLab() {
             </div>
           </div>
 
-          {/* Edge breath overlay */}
+          {/* 3px Edge breath matching real .dg-edge CSS */}
           {tab === 'edge' ? (
             <span
-              className="pointer-events-none absolute bottom-0 right-0 w-[4px] transition-opacity duration-300 motion-reduce:transition-none"
+              className="pointer-events-none absolute bottom-0 right-0 w-[3px] transition-opacity duration-300 motion-reduce:transition-none"
               style={{
                 height: `${edgePct}%`,
                 background: edgeSoft
@@ -119,7 +106,6 @@ export function MirrorLab() {
             />
           ) : null}
 
-          {/* Doorway pulse overlay */}
           <AnimatePresence initial={false}>
             {tab === 'doorway' && pulseText ? (
               <m.div
@@ -135,7 +121,6 @@ export function MirrorLab() {
             ) : null}
           </AnimatePresence>
 
-          {/* Counter pill overlay */}
           {tab === 'counter' && !pillHidden ? (
             <button
               type="button"
@@ -143,12 +128,11 @@ export function MirrorLab() {
               title="Click to hide for this sitting"
               className="absolute bottom-4 right-4 inline-flex cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-[8px] border border-white/20 bg-black/80 px-3 py-2 font-mono text-xs text-white transition-transform active:scale-[0.98] motion-reduce:transition-none"
             >
-              <span className="font-medium text-pull-watched">16m</span>
+              <span className="font-semibold text-white">16m</span>
               <span className="opacity-75">12 reels, 5 &lt;3s, +1 hop</span>
             </button>
           ) : null}
 
-          {/* Real 3s Airlock overlay */}
           <AnimatePresence initial={false}>
             {tab === 'airlock' && airlockOpen ? (
               <m.div
@@ -192,7 +176,7 @@ export function MirrorLab() {
                     disabled={countdown > 0}
                     onClick={() => {
                       setAirlockOpen(false);
-                      setExitNote('Continuing. Next gentle check-in at 35m.');
+                      setExitNote('Continuing. Next check-in at 35m.');
                     }}
                     className="h-8 min-w-[124px] cursor-pointer text-left tabular-nums opacity-80 enabled:hover:opacity-100 disabled:cursor-default disabled:opacity-45"
                   >
@@ -203,17 +187,14 @@ export function MirrorLab() {
             ) : null}
           </AnimatePresence>
         </div>
+      </div>
 
-        <figcaption className="text-xs text-muted-foreground">{frameCaption}</figcaption>
-      </figure>
-
-      {/* Right: Controls & Explanation */}
       <div className="flex flex-col gap-5">
         <h2 className="m-0 text-balance text-[32px] font-semibold leading-[1.08] tracking-[-0.025em] text-foreground sm:text-[42px]">
-          Awareness at the seam, never a curfew.
+          Opt-in cues while watching.
         </h2>
         <p className="m-0 max-w-[54ch] text-pretty text-base leading-relaxed text-muted-foreground">
-          Permanent timers turn into wallpaper and hard blockers invite workarounds. The opt-in Reel Mirror lives in a closed Shadow DOM and defaults to off.
+          Off by default. Mounts inside an isolated Shadow DOM so it never fights the page.
         </p>
 
         <Tabs.Root value={tab} onValueChange={(v) => setTab(v as MirrorTab)}>
@@ -232,18 +213,11 @@ export function MirrorLab() {
                   key={value}
                   value={value}
                   className={cn(
-                    'relative h-8 cursor-pointer rounded-[7px] px-3 transition-colors motion-reduce:transition-none',
-                    active ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
+                    'h-8 cursor-pointer rounded-[7px] px-3 transition-colors duration-150 motion-reduce:transition-none',
+                    active ? 'bg-raised font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  {active ? (
-                    <m.span
-                      layoutId="mirror-tab-pill"
-                      className="absolute inset-0 rounded-[7px] bg-raised shadow-xs"
-                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    />
-                  ) : null}
-                  <span className="relative z-10">{label}</span>
+                  {label}
                 </Tabs.Tab>
               );
             })}
@@ -252,7 +226,7 @@ export function MirrorLab() {
           <div className="pt-5">
             <Tabs.Panel value="doorway" className="flex flex-col gap-4">
               <p className="m-0 max-w-[52ch] text-pretty text-sm leading-relaxed text-muted-foreground">
-                Invisible during steady watching. Pulses quietly on a 5+ fast-skip streak, a cross-app hop, or a short rebound after closing. Zero buttons, zero scolding.
+                Stays hidden during steady playback. Surfaces briefly on a 5+ fast-skip streak, a cross-app hop, or a short rebound after closing.
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 <button type="button" onClick={() => firePulse('14m | 00:48 | 5 fast skips | muted')} className="h-9 cursor-pointer whitespace-nowrap rounded-[8px] border border-border-strong bg-raised px-3.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-[var(--hover-surface)] active:scale-[0.98] motion-reduce:transition-none">
@@ -269,7 +243,7 @@ export function MirrorLab() {
 
             <Tabs.Panel value="airlock" className="flex flex-col gap-4">
               <p className="m-0 max-w-[52ch] text-pretty text-sm leading-relaxed text-muted-foreground">
-                A 3-second landing beat anchored with the wall clock. Press Esc to dismiss right away, or Step out to return to your previous non-reel tab instead of the platform feed.
+                A 3-second pause anchored with the wall clock. Press Esc to dismiss immediately, or Step out to jump back to your previous non-reel tab.
               </p>
               <div className="flex flex-wrap items-center gap-4">
                 <button type="button" onClick={triggerAirlock} className="h-9 cursor-pointer whitespace-nowrap rounded-[8px] border border-border-strong bg-raised px-3.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-[var(--hover-surface)] active:scale-[0.98] motion-reduce:transition-none">
@@ -281,7 +255,7 @@ export function MirrorLab() {
 
             <Tabs.Panel value="edge" className="flex flex-col gap-4">
               <p className="m-0 max-w-[52ch] text-pretty text-sm leading-relaxed text-muted-foreground">
-                Zero numbers and zero text: a 4 px right-edge indicator growing with sitting length, switching to dashed when muted or fast-skipping.
+                A 3 px right-edge bar growing with sitting length, switching to dashed when muted or fast-skipping.
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 <button type="button" onClick={() => setEdgeSoft((v) => !v)} className="h-9 cursor-pointer whitespace-nowrap rounded-[8px] border border-border-strong bg-raised px-3.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-[var(--hover-surface)] active:scale-[0.98] motion-reduce:transition-none">

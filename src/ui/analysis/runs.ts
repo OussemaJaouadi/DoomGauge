@@ -39,6 +39,8 @@ export interface Run {
   rebound: boolean;
   /** Gap to the next run on the same local day. */
   gapToNextMs?: number;
+  /** When this run started within `REBOUND_MS` after the previous run ended (attached to the returning sitting). */
+  returnedAfterMs?: number;
   /** From the first visit, when it carried the referrer category (R20). */
   entry?: EntryRoute;
   /** Reels scrolled past without playing, summed over the run's visits. */
@@ -112,6 +114,9 @@ export function buildRuns(visits: Visit[], gapMs = RUN_GAP_MS): Run[] {
     }
     const gap = next.start - run.end;
     run.rebound = gap <= REBOUND_MS;
+    if (gap > 0 && gap <= REBOUND_MS) {
+      next.returnedAfterMs = gap;
+    }
     if (next.date === run.date) {
       run.gapToNextMs = gap;
     }

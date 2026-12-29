@@ -57,6 +57,7 @@ describe('Weight Canvas v3 rendered data truth', () => {
     );
     // Total active: 120s + 1000s + 2s = 1122s = 18m 42s
     expect(normal).toContain('18m 42s');
+    expect(normal).toContain('of today’s reel time');
     expect(normal).toContain('+12m past 23:00');
     expect(normal).toContain('aria-pressed="true"');
     expect(normal).toContain('1 rebound');
@@ -81,7 +82,8 @@ describe('Weight Canvas v3 rendered data truth', () => {
     );
     expect(quiet).toContain('18m 42s');
     expect(quiet).toContain('00:00');
-    expect(quiet).not.toContain('Breaks vs. pulls');
+    // Quiet mode is a low-contrast lens, not content amputation: columns stay present.
+    expect(quiet).toContain('Breaks vs. pulls');
   });
 
   test('SittingsPage renders cross-platform hop label (YT -> IG) and exact sitting count', () => {

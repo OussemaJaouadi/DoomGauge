@@ -82,6 +82,28 @@ export class Outbox {
     }
   }
 
+  /** Best-effort parallel send during unload while a flush is already running, preserving drop counts and ACK handling. */
+  async sendUrgent(visit: Visit): Promise<void> {
+    const reported = this.droppedSinceAck;
+    let response: Response;
+    try {
+      response = await this.send(visit, reported);
+    } catch {
+      return;
+    }
+    if (!response.ok) {
+      return;
+    }
+    this.droppedSinceAck = Math.max(0, this.droppedSinceAck - reported);
+    const latest = this.pending.get(visit.id);
+    if (latest && latest.visit.revision === visit.revision) {
+      this.pending.delete(visit.id);
+    }
+    if ('revision' in response) {
+      this.onAck(response);
+    }
+  }
+
   private async deliver(entry: Pending): Promise<void> {
     const sent = entry.visit;
     let response: Response;
