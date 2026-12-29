@@ -1,6 +1,6 @@
 // React hooks for display settings, single-source Mirror/Domain config, Day Markers, and Store stats.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { readMarkers, readMirror, readStoreStats, saveMarker, saveMirror } from '#activity';
 import type { StoreStats } from '../../shared/messages';
@@ -9,16 +9,17 @@ import { applyQuietMode, readSettings, saveSettings, watchSettings, type Setting
 
 export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
   const [settings, setSettings] = useState<Settings>(() => readSettings());
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   useEffect(() => {
     applyQuietMode(settings.quietMode);
   }, [settings.quietMode]);
   useEffect(() => watchSettings(setSettings), []);
   const update = useCallback((patch: Partial<Settings>) => {
-    setSettings((previous) => {
-      const next = { ...previous, ...patch };
-      saveSettings(next);
-      return next;
-    });
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setSettings(next);
+    saveSettings(next);
   }, []);
   return [settings, update];
 }
@@ -35,12 +36,15 @@ export function useMirrorConfig(onSyncDisplay?: (patch: Partial<Settings>) => vo
       windDownMinutes: cached.windDownMinutes,
     };
   });
+  const configRef = useRef(config);
+  configRef.current = config;
 
   useEffect(() => {
     let cancelled = false;
     void readMirror().then(
       (stored) => {
         if (cancelled) return;
+        configRef.current = stored;
         setConfig(stored);
         onSyncDisplay?.({ sessionGapMs: stored.sessionGapMs, windDownMinutes: stored.windDownMinutes });
       },
@@ -52,14 +56,13 @@ export function useMirrorConfig(onSyncDisplay?: (patch: Partial<Settings>) => vo
   }, [onSyncDisplay]);
 
   const update = useCallback((patch: Partial<MirrorConfig>) => {
-    setConfig((previous) => {
-      const next = { ...previous, ...patch };
-      if (patch.sessionGapMs !== undefined || patch.windDownMinutes !== undefined) {
-        onSyncDisplay?.({ sessionGapMs: next.sessionGapMs, windDownMinutes: next.windDownMinutes });
-      }
-      void saveMirror(next).catch(() => undefined);
-      return next;
-    });
+    const next = { ...configRef.current, ...patch };
+    configRef.current = next;
+    setConfig(next);
+    if (patch.sessionGapMs !== undefined || patch.windDownMinutes !== undefined) {
+      onSyncDisplay?.({ sessionGapMs: next.sessionGapMs, windDownMinutes: next.windDownMinutes });
+    }
+    void saveMirror(next).catch(() => undefined);
   }, [onSyncDisplay]);
 
   return { config, update };
@@ -70,21 +73,29 @@ export function useDayMarkers(): {
   toggle: (date: string, marker: DayMarker) => void;
 } {
   const [markers, setMarkers] = useState<DayMarkers>({});
+  const markersRef = useRef(markers);
+  markersRef.current = markers;
   useEffect(() => {
     let cancelled = false;
-    void readMarkers().then((stored) => { if (!cancelled) setMarkers(stored); }, () => undefined);
+    void readMarkers().then((stored) => {
+      if (cancelled) return;
+      markersRef.current = stored;
+      setMarkers(stored);
+    }, () => undefined);
     return () => { cancelled = true; };
   }, []);
 
   const toggle = useCallback((date: string, marker: DayMarker) => {
-    setMarkers((prev) => {
-      const nextVal = prev[date] === marker ? null : marker;
-      const copy = { ...prev };
-      if (nextVal === null) delete copy[date];
-      else copy[date] = nextVal;
-      void saveMarker(date, nextVal).then((saved) => setMarkers(saved), () => undefined);
-      return copy;
-    });
+    const nextVal = markersRef.current[date] === marker ? null : marker;
+    const next = { ...markersRef.current };
+    if (nextVal === null) delete next[date];
+    else next[date] = nextVal;
+    markersRef.current = next;
+    setMarkers(next);
+    void saveMarker(date, nextVal).then((saved) => {
+      markersRef.current = saved;
+      setMarkers(saved);
+    }, () => undefined);
   }, []);
 
   return { markers, toggle };

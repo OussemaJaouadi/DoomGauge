@@ -2,10 +2,10 @@
 // Never reads tab URLs or titles — operates strictly on integer tabIds and timestamps.
 
 import type { LiveSittingSnapshot } from '../shared/messages';
+import { REBOUND_MS } from '../shared/mirror';
 import { isQuickSkip, type Platform, type Visit } from '../shared/visit';
 
 const SWITCH_WINDOW_MS = 2 * 60_000;
-const REBOUND_WINDOW_MS = 15 * 60_000;
 const MAX_SWITCH_RING = 120;
 
 interface TrackedVisit {
@@ -26,6 +26,8 @@ export interface TabContext {
   forgetTab(tabId: number): void;
   /** Last non-reel tab the user was on before entering reels (for Safe Exit Ramp). */
   previousNonReelTab(): number | undefined;
+  /** Non-destructively peeks the switch-burst count that would attach if `visit` starts a new sitting. */
+  peekSwitchBurst(visit: Visit, gapMs: number, now: number): number | undefined;
   /** Updates the unified cross-platform sitting spine and returns the current live snapshot. */
   recordVisit(visit: Visit, gapMs: number, now: number): LiveSittingSnapshot;
   /** Current unified sitting snapshot without mutating it. */
@@ -126,6 +128,14 @@ export function createTabContext(): TabContext {
       return lastNonReelTabId;
     },
 
+    peekSwitchBurst(visit, gapMs, now) {
+      const isNewSitting = sittingId === 0
+        || (sittingLastEnd > 0 && visit.startedAt - sittingLastEnd > gapMs && !sittingVisits.has(visit.id));
+      if (!isNewSitting) return undefined;
+      pruneSwitches(now);
+      return switchTimestamps.length > 0 ? switchTimestamps.length : undefined;
+    },
+
     recordVisit(visit, gapMs, now) {
       const end = visit.startedAt + visit.endedOffset;
       const isNewSitting = sittingId === 0
@@ -134,7 +144,7 @@ export function createTabContext(): TabContext {
         if (sittingLastEnd > 0) {
           previousSittingEnd = sittingLastEnd;
           const gap = visit.startedAt - previousSittingEnd;
-          sittingReboundMs = gap > 0 && gap <= REBOUND_WINDOW_MS ? gap : undefined;
+          sittingReboundMs = gap > 0 && gap <= REBOUND_MS ? gap : undefined;
         }
         sittingId += 1;
         sittingVisits = new Map();

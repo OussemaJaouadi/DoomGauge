@@ -3,6 +3,12 @@
 import { localMidnight } from '../shared/time';
 
 const LOCALE = 'en-GB';
+const COUNT_FMT = new Intl.NumberFormat(LOCALE);
+const DATE_LONG_FMT = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+const DAY_SHORT_FMT = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric' });
+const WEEKDAY_SHORT_FMT = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' });
+const DAY_MONTH_FMT = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long' });
+const DAY_ONLY_FMT = new Intl.DateTimeFormat(LOCALE, { day: 'numeric' });
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -24,22 +30,22 @@ export function formatDuration(ms: number): string {
 }
 
 export function formatCount(value: number): string {
-  return new Intl.NumberFormat(LOCALE).format(value);
+  return COUNT_FMT.format(value);
 }
 
 /** `Sunday 18 October` */
 export function formatDateLong(dateKey: string): string {
-  return new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }).format(localMidnight(dateKey));
+  return DATE_LONG_FMT.format(localMidnight(dateKey));
 }
 
 /** `Sun 18` */
 export function formatDayShort(dateKey: string): string {
-  return new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric' }).format(localMidnight(dateKey));
+  return DAY_SHORT_FMT.format(localMidnight(dateKey));
 }
 
 /** `Sun` */
 export function formatWeekdayShort(dateKey: string): string {
-  return new Intl.DateTimeFormat(LOCALE, { weekday: 'short' }).format(localMidnight(dateKey));
+  return WEEKDAY_SHORT_FMT.format(localMidnight(dateKey));
 }
 
 /** `12 to 18 October`, or `28 September to 4 October` across months. */
@@ -49,11 +55,9 @@ export function formatRangeLabel(fromKey: string, toKey: string): string {
   }
   const from = localMidnight(fromKey);
   const to = localMidnight(toKey);
-  const dayMonth = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long' });
-  const dayOnly = new Intl.DateTimeFormat(LOCALE, { day: 'numeric' });
   const sameMonth = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear();
-  const start = sameMonth ? dayOnly.format(from) : dayMonth.format(from);
-  return `${start} to ${dayMonth.format(to)}`;
+  const start = sameMonth ? DAY_ONLY_FMT.format(from) : DAY_MONTH_FMT.format(from);
+  return `${start} to ${DAY_MONTH_FMT.format(to)}`;
 }
 
 /** `14:32` */

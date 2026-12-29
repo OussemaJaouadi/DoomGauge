@@ -33,6 +33,8 @@
   --color-skipped: var(--skipped);
   --color-pull-watched: var(--pull-watched);
   --color-pull-skipped: var(--pull-skipped);
+  --color-hunting: var(--hunting);
+  --color-focus-stretch: var(--focus-stretch);
   --color-bedtime: var(--bedtime);
   --color-run: var(--run);
   --color-night: var(--night);
@@ -71,9 +73,33 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
     font-size: var(--size-3);
-    line-height: 1.4;
+    line-height: 1.45;
     font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1, 'lnum' 1, 'kern' 1;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+  }
+
+  :root[data-theme='dark'] body {
+    letter-spacing: 0.008em;
+    line-height: 1.48;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) body {
+      letter-spacing: 0.008em;
+      line-height: 1.48;
+    }
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   button,

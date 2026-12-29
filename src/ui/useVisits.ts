@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { onActivityChanged, readUptime, readVisits } from '#activity';
 import type { UptimeWindow } from '../shared/messages';
 import type { Visit } from '../shared/visit';
-import { rangeOverlaps, type DateRange } from './summarize';
+import type { DateRange } from '../shared/time';
+import { rangeOverlaps } from './summarize';
 
 export type VisitsStatus = 'loading' | 'ready' | 'error' | 'stale';
 

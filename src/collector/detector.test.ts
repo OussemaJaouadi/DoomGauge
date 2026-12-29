@@ -89,10 +89,8 @@ describe('findReel', () => {
     const document = doc('https://www.facebook.com/reel/123');
     const first = mountPlayer(document);
     const second = mountPlayer(document);
-    document.hit = null;
     first.video.getBoundingClientRect = () => ({ left: 0, right: 50, top: 0, bottom: 100, width: 50, height: 100 });
     second.video.getBoundingClientRect = () => ({ left: 50, right: 100, top: 0, bottom: 100, width: 50, height: 100 });
-    document.elementFromPoint = () => first.controls;
     first.player.getBoundingClientRect = first.video.getBoundingClientRect;
     second.player.getBoundingClientRect = second.video.getBoundingClientRect;
     const hits = [first.video, second.video];

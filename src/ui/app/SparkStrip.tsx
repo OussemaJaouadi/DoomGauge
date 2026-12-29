@@ -2,7 +2,7 @@
 // scaled cleanly to fit narrow containers, with vertical crimson hop seams.
 
 import { classify } from '../analysis/classify';
-import type { SittingWeight } from '../analysis/weight';
+import type { SittingWeight } from '../analysis/sittingWeight';
 import { cn } from '../lib/cn';
 
 interface SparkStripProps {

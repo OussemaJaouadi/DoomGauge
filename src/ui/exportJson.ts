@@ -1,9 +1,9 @@
 // Local JSON downloads (R8). One envelope for both kinds so an analyst needs one reader.
 
+import type { DateRange } from '../shared/time';
 import type { DayRollup, Visit } from '../shared/visit';
-import type { DateRange } from './summarize';
 
-export const EXPORT_SCHEMA = 1;
+const EXPORT_SCHEMA = 1;
 export type ExportKind = 'rollups' | 'visits';
 
 interface Envelope {

@@ -40,6 +40,7 @@ describe('importVisits & deleteVisits', () => {
     expect(stored!.status).toBe('completed');
     expect(stored!.revision).toBe(4);
     expect(stored!.loops).toBe(2);
+    expect(stored!.seeks).toBe(1);
     expect(stored!.switchBurst).toBe(6);
     expect(stored!.returnedSameTab).toBe(true);
 

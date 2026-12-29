@@ -189,10 +189,8 @@ describe('startCollector', () => {
 
   test('a background that rejects the visit permanently does not block the next reel', async () => {
     const { harness, stop } = await playingReel();
-    const rejected = new Set<string>();
     harness.reply = (message) => {
       if (message.type === 'visit:save' && message.visit.reelId === 'AAAAAAA') {
-        rejected.add(message.visit.id);
         return { ok: false, code: 'invalid-request' };
       }
       if (message.type === 'visit:save') {
@@ -205,12 +203,16 @@ describe('startCollector', () => {
     await harness.advance(3_000);
     const sentB = harness.sent.filter((entry) => entry.message.type === 'visit:save' && entry.message.visit.reelId === 'BBBBBBB');
     expect(sentB.length).toBeGreaterThan(0);
-    expect(sentB[0]!.message.type === 'visit:save' && sentB[0]!.message.droppedSinceAck).toBeGreaterThanOrEqual(1);
+    const firstB = sentB[0]!.message;
+    expect(firstB.type).toBe('visit:save');
+    if (firstB.type === 'visit:save') {
+      expect(firstB.droppedSinceAck).toBe(2);
+    }
     stop();
   });
 });
 
-describe('shape 2 facts', () => {
+describe('visit kinematics and metadata', () => {
   test('entry route rides on the first visit only, from the referrer category', async () => {
     const harness = createHarness();
     harness.document.location.href = REEL_A;
@@ -293,7 +295,7 @@ describe('shape 2 facts', () => {
     const ordered = [...new Map(savedVisits(harness.sent).map((visit) => [visit.id, visit])).values()].sort((a, b) => a.startedAt - b.startedAt);
     expect(ordered[0]!.loops).toBe(1);
     expect(ordered[0]!.seeks).toBe(1);
-    expect(ordered[0]!.mutedMs).toBeGreaterThan(0);
+    expect(ordered[0]!.mutedMs).toBeGreaterThanOrEqual(1_500);
     expect(ordered[1]!.entry).toBe('feed');
   });
 });

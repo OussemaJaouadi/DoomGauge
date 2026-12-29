@@ -1,31 +1,20 @@
-// Settings view — single-source DSPS wind-down & sitting gap, Doorway/Counter/Edge Reel Mirror,
-// Safe Exit Ramp, opt-in quiet toolbar cue, Living Ruler, theme, and local backup/import rows.
+// Settings view — icon-anchored groups with native controls matched to each setting type:
+// sleep-edge WindDownDial, visual MirrorModeCards, cohesive 3s Airlock card, Switches, and SegmentedControls.
 
 import type { ReactNode } from 'react';
 
 import type { StoreStats, UptimeWindow } from '../../../shared/messages';
-import {
-  AIRLOCK_MINUTES,
-  EXIT_MODES,
-  MIRROR_MODES,
-  SESSION_GAPS_MS,
-  WIND_DOWN_MINUTES,
-  formatWindDownLabel,
-  type AirlockMinutes,
-  type DayMarkers,
-  type ExitMode,
-  type MirrorConfig,
-  type MirrorMode,
-  type SessionGapMs,
-} from '../../../shared/mirror';
+import { AIRLOCK_MINUTES, EXIT_MODES, SESSION_GAPS_MS, type AirlockMinutes, type DayMarkers, type ExitMode, type MirrorConfig, type SessionGapMs } from '../../../shared/mirror';
 import type { Visit } from '../../../shared/visit';
 import { copy } from '../../copy';
 import { formatDuration } from '../../format';
 import { cn } from '../../lib/cn';
 import { OPEN_ON, type OpenOn, type Settings } from '../../settings';
-import { THEME_PREFERENCES } from '../../theme';
+import { THEME_PREFERENCES, type ThemePreference } from '../../theme';
 import { useTheme } from '../../ThemeSwitch';
+import { MirrorModeCards, SegmentedControl, Switch, WindDownDial, type SegmentOption } from './SettingsControls';
 import { SettingsDataRows } from './SettingsDataRows';
+import { IconBell, IconContrast, IconEye, IconHome, IconMonitor, IconMoon, IconPause, IconRuler, IconSun, IconTimer } from './SettingsIcons';
 
 interface SettingsPageProps {
   settings: Settings;
@@ -35,6 +24,9 @@ interface SettingsPageProps {
   markers: DayMarkers;
   stats?: StoreStats;
   personalPullMs?: number;
+  pullThresholdMs: number;
+  survivalKneeMin?: number;
+  medianLastMin?: number;
   today: string;
   onSettings: (patch: Partial<Settings>) => void;
   onMirror: (patch: Partial<MirrorConfig>) => void;
@@ -42,121 +34,175 @@ interface SettingsPageProps {
   onRefreshStats: () => void;
 }
 
-function Row({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+function Group({ title, code, children }: { title: string; code: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-1 gap-3 border-t py-5 md:grid-cols-[190px_minmax(0,1fr)_auto] md:items-center md:gap-8">
-      <span className="text-sm font-medium">{title}</span>
-      <span className="text-xs leading-relaxed text-muted-foreground">{hint}</span>
-      <div className="flex flex-wrap items-center gap-4">{children}</div>
+    <section className="rounded-[14px] border bg-accent/35 p-1.5">
+      <div className="flex items-center justify-between px-3 pb-2 pt-1 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+        <h2 className="m-0 text-[11px] font-medium">{title}</h2>
+        <span>{code}</span>
+      </div>
+      <div className="divide-y overflow-hidden rounded-[10px] border bg-background">{children}</div>
+    </section>
+  );
+}
+
+function IconWell({ children }: { children: ReactNode }) {
+  return (
+    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border bg-accent/55 text-foreground">
+      {children}
+    </span>
+  );
+}
+
+function Row({ icon, title, hint, meta, children }: { icon: ReactNode; title: string; hint?: string; meta?: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-1 gap-4 px-5 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-10">
+      <div className="flex items-start gap-3.5">
+        <IconWell>{icon}</IconWell>
+        <div className="flex flex-col gap-0.5">
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <span className="text-sm font-medium text-foreground">{title}</span>
+            {meta ? <span className="text-xs tabular-nums text-muted-foreground">{meta}</span> : null}
+          </div>
+          {hint ? <span className="max-w-[500px] text-xs leading-relaxed text-muted-foreground">{hint}</span> : null}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center md:justify-end">{children}</div>
     </div>
   );
 }
 
-function Choice({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'cursor-pointer border-b-2 pb-0.5 font-mono text-xs transition-colors motion-reduce:transition-none',
-        active ? 'border-foreground font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-      )}
-    >
-      {label}
-    </button>
-  );
-}
+const GAP_OPTIONS: SegmentOption<SessionGapMs>[] = SESSION_GAPS_MS.map((v) => ({ value: v, label: `${v / 60_000}m` }));
+const AIRLOCK_OPTIONS: SegmentOption<AirlockMinutes>[] = AIRLOCK_MINUTES.map((v) => ({ value: v, label: v === 0 ? 'Off' : `${v}m` }));
+const EXIT_OPTIONS: SegmentOption<ExitMode>[] = EXIT_MODES.map((v) => ({
+  value: v,
+  label: v === 'previous-tab' ? 'Previous tab' : v === 'close-tab' ? 'Close tab' : 'Blank page',
+}));
+const OPEN_OPTIONS: SegmentOption<OpenOn>[] = OPEN_ON.map((v) => ({
+  value: v,
+  label: v === 'today' ? 'Today' : v === 'sittings' ? 'Sittings' : 'Patterns',
+}));
+const THEME_ICONS: Record<ThemePreference, ReactNode> = { system: <IconMonitor />, light: <IconSun />, dark: <IconMoon /> };
+const THEME_OPTIONS: SegmentOption<ThemePreference>[] = THEME_PREFERENCES.map((v) => ({
+  value: v,
+  label: copy.theme[v],
+  icon: THEME_ICONS[v],
+}));
 
-const GAP_LABELS: Record<SessionGapMs, string> = { 60_000: '1 min', 180_000: '3 min', 300_000: '5 min' };
-const OPEN_LABELS: Record<OpenOn, string> = { today: 'Today', sittings: 'Sittings', trends: 'Trends' };
-const AIRLOCK_LABELS: Record<AirlockMinutes, string> = { 0: 'Off', 15: '15m', 20: '20m', 30: '30m' };
-const MIRROR_LABELS: Record<MirrorMode, string> = { off: 'Off', doorway: 'Doorway pulse', counter: 'Counter', edge: 'Edge breath' };
-const EXIT_LABELS: Record<ExitMode, string> = { 'previous-tab': 'Previous tab', 'close-tab': 'Close tab', blank: 'Blank page' };
-
-export function SettingsPage({
-  settings,
-  mirror,
-  visits,
-  uptime,
-  markers,
-  stats,
-  personalPullMs,
-  today,
-  onSettings,
-  onMirror,
-  onImported,
-  onRefreshStats,
-}: SettingsPageProps) {
+export function SettingsPage(props: SettingsPageProps) {
+  const { settings, mirror, personalPullMs, survivalKneeMin, medianLastMin, onSettings, onMirror } = props;
   const [theme, setTheme] = useTheme();
+  const airlockEnabled = mirror.airlockMinutes > 0 || mirror.airlockAtWindDown;
 
   return (
-    <div className="flex max-w-[960px] flex-col">
-      <Row title="Wind-down cutoff" hint="Playback past this hour marks your sleep edge. Set Off or up to 04:00 for late schedules.">
-        {WIND_DOWN_MINUTES.map((minutes) => (
-          <Choice key={minutes} active={mirror.windDownMinutes === minutes} label={formatWindDownLabel(minutes)} onClick={() => onMirror({ windDownMinutes: minutes })} />
-        ))}
-      </Row>
+    <div className="flex flex-col gap-8">
+      <h1 className="sr-only">Settings</h1>
+      <Group title="Calibration" code="01">
+        <Row
+          icon={<IconMoon />}
+          title="Wind-down cutoff"
+          hint="Marks reels played past this hour. Red tick is your typical last reel."
+        >
+          <WindDownDial value={mirror.windDownMinutes} medianLastMin={medianLastMin} onChange={(windDownMinutes) => onMirror({ windDownMinutes })} />
+        </Row>
 
-      <Row title="Sitting gap" hint="Quiet gap that starts a new sitting (shared between Weight Canvas and live Mirror).">
-        {SESSION_GAPS_MS.map((gap) => (
-          <Choice key={gap} active={mirror.sessionGapMs === gap} label={GAP_LABELS[gap]} onClick={() => onMirror({ sessionGapMs: gap })} />
-        ))}
-      </Row>
+        <Row icon={<IconTimer />} title="Sitting gap" hint="Gap before a new sitting starts.">
+          <SegmentedControl ariaLabel="Sitting gap" options={GAP_OPTIONS} value={mirror.sessionGapMs} onChange={(sessionGapMs) => onMirror({ sessionGapMs })} />
+        </Row>
 
-      <Row title="Pull ruler" hint={personalPullMs ? `Fixed 15m or your own rolling p75 sitting (${formatDuration(personalPullMs)}).` : 'Fixed 15m (personal p75 unlocks after 10 sittings).'}>
-        <Choice active={!settings.personalRuler} label="Fixed 15m" onClick={() => onSettings({ personalRuler: false })} />
-        <Choice active={settings.personalRuler} label={personalPullMs ? `Personal (${formatDuration(personalPullMs)})` : 'Personal p75'} onClick={() => onSettings({ personalRuler: true })} />
-      </Row>
+        <Row
+          icon={<IconRuler />}
+          title="Long sitting threshold"
+          meta={personalPullMs ? `75th %ile: ${formatDuration(personalPullMs)}` : 'unlocks at 10 sittings'}
+        >
+          <SegmentedControl
+            ariaLabel="Long sitting threshold"
+            options={[
+              { value: 'fixed', label: 'Fixed 15m' },
+              { value: 'personal', label: personalPullMs ? `Personal (${formatDuration(personalPullMs)})` : 'Personal', disabled: !personalPullMs },
+            ]}
+            value={settings.personalRuler && personalPullMs ? 'personal' : 'fixed'}
+            onChange={(v) => onSettings({ personalRuler: v === 'personal' })}
+          />
+        </Row>
+      </Group>
 
-      <Row title="In-page Reel Mirror" hint="Opt-in awareness on reel routes: Doorway pulses 2.8s only on fast-skip streaks, app hops, or quick rebounds.">
-        {MIRROR_MODES.map((mode) => (
-          <Choice key={mode} active={mirror.mode === mode} label={MIRROR_LABELS[mode]} onClick={() => onMirror({ mode })} />
-        ))}
-      </Row>
+      <Group title="On-page cues" code="02">
+        <div className="flex flex-col gap-3.5 px-5 py-4">
+          <div className="flex items-start gap-3.5">
+            <IconWell><IconEye /></IconWell>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium text-foreground">On-page cue</span>
+              <span className="text-xs text-muted-foreground">Optional overlay shown while watching reels.</span>
+            </div>
+          </div>
+          <MirrorModeCards value={mirror.mode} onChange={(mode) => onMirror({ mode })} />
+        </div>
 
-      <Row title="Gentle 3s airlock" hint="Calm 3-second landing beat with clock time and skip facts (re-arms every +20m; Esc dismisses immediately).">
-        {AIRLOCK_MINUTES.map((minutes) => (
-          <Choice key={minutes} active={mirror.airlockMinutes === minutes} label={AIRLOCK_LABELS[minutes]} onClick={() => onMirror({ airlockMinutes: minutes })} />
-        ))}
-      </Row>
+        <div className="flex flex-col gap-4 px-5 py-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-10">
+            <div className="flex items-start gap-3.5">
+              <IconWell><IconPause /></IconWell>
+              <div className="flex flex-col gap-0.5">
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="text-sm font-medium text-foreground">Pause prompt</span>
+                  {survivalKneeMin !== undefined ? <span className="text-xs tabular-nums text-pull-watched">typical drop-off ~{survivalKneeMin}m</span> : null}
+                </div>
+                <span className="max-w-[500px] text-xs text-muted-foreground">3s pause after a long sitting. Esc dismisses immediately.</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 md:justify-end">
+              <SegmentedControl ariaLabel="Pause prompt trigger duration" options={AIRLOCK_OPTIONS} value={mirror.airlockMinutes} onChange={(airlockMinutes) => onMirror({ airlockMinutes })} />
+              <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                <span>At wind-down</span>
+                <Switch checked={mirror.airlockAtWindDown} label="At wind-down" onChange={(airlockAtWindDown) => onMirror({ airlockAtWindDown })} />
+              </label>
+            </div>
+          </div>
 
-      <Row title="Airlock at wind-down" hint="Also show one calm check-in after 3m of playback past your wind-down cutoff.">
-        <Choice active={!mirror.airlockAtWindDown} label="Off" onClick={() => onMirror({ airlockAtWindDown: false })} />
-        <Choice active={mirror.airlockAtWindDown} label="On" onClick={() => onMirror({ airlockAtWindDown: true })} />
-      </Row>
+          <div className={cn('ml-10 flex flex-wrap items-center justify-between gap-3 rounded-md border bg-accent/30 px-3.5 py-2.5 transition-opacity duration-150 motion-reduce:transition-none', !airlockEnabled && 'opacity-70')}>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-foreground">Step-out destination</span>
+              <span className="text-xs text-muted-foreground">
+                {airlockEnabled ? 'Where “Step out” takes you.' : 'Enable a pause prompt above to use Step out.'}
+              </span>
+            </div>
+            <SegmentedControl ariaLabel="Step-out destination" options={EXIT_OPTIONS} value={mirror.exitMode} disabled={!airlockEnabled} onChange={(exitMode) => onMirror({ exitMode })} />
+          </div>
+        </div>
 
-      <Row title="Safe exit ramp" hint="Where 'Step out' takes you — never back to the algorithmic home feed.">
-        {EXIT_MODES.map((mode) => (
-          <Choice key={mode} active={mirror.exitMode === mode} label={EXIT_LABELS[mode]} onClick={() => onMirror({ exitMode: mode })} />
-        ))}
-      </Row>
+        <Row icon={<IconBell />} title="Toolbar icon indicator" hint="Tooltip total and active dot on the toolbar icon.">
+          <Switch checked={mirror.toolbarCue} label="Toolbar icon indicator" onChange={(toolbarCue) => onMirror({ toolbarCue })} />
+        </Row>
+      </Group>
 
-      <Row title="Quiet toolbar cue" hint="Opt-in hover tooltip with today's total and a monochrome dot while actively watching.">
-        <Choice active={!mirror.toolbarCue} label="Off" onClick={() => onMirror({ toolbarCue: false })} />
-        <Choice active={mirror.toolbarCue} label="On" onClick={() => onMirror({ toolbarCue: true })} />
-      </Row>
+      <Group title="Display & local data" code="03">
+        <Row icon={<IconHome />} title="Start page" hint="Opens on this page.">
+          <SegmentedControl ariaLabel="Start page" options={OPEN_OPTIONS} value={settings.openOn} onChange={(openOn) => onSettings({ openOn })} />
+        </Row>
 
-      <Row title="Open app on &amp; theme" hint="Default page, light/dark surface, and Quiet mode (shortcut Q) for low-contrast headache days.">
-        {OPEN_ON.map((view) => (
-          <Choice key={view} active={settings.openOn === view} label={OPEN_LABELS[view]} onClick={() => onSettings({ openOn: view })} />
-        ))}
-        <span className="text-border">|</span>
-        {THEME_PREFERENCES.map((pref) => (
-          <Choice key={pref} active={theme === pref} label={copy.theme[pref]} onClick={() => setTheme(pref)} />
-        ))}
-      </Row>
+        <Row icon={<IconContrast />} title="Appearance & Quiet mode" hint="Color theme and low-contrast mode (press Q).">
+          <div className="flex flex-wrap items-center gap-4">
+            <SegmentedControl ariaLabel="Color theme" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
+            <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <span>Quiet mode</span>
+              <Switch checked={settings.quietMode} label="Quiet mode" onChange={(quietMode) => onSettings({ quietMode })} />
+            </label>
+          </div>
+        </Row>
 
-      <SettingsDataRows
-        mirror={mirror}
-        visits={visits}
-        uptime={uptime}
-        markers={markers}
-        stats={stats}
-        today={today}
-        onImported={onImported}
-        onRefreshStats={onRefreshStats}
-      />
+        <SettingsDataRows
+          mirror={mirror}
+          visits={props.visits}
+          uptime={props.uptime}
+          markers={props.markers}
+          stats={props.stats}
+          pullThresholdMs={props.pullThresholdMs}
+          today={props.today}
+          onImported={props.onImported}
+          onRefreshStats={props.onRefreshStats}
+        />
+      </Group>
     </div>
   );
 }

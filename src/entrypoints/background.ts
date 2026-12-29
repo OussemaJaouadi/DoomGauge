@@ -6,7 +6,7 @@ import { markReturnedSameTab } from '../background/importVisits';
 import { recoverTab, sweepStaleOpenVisits } from '../background/maintenance';
 import { createChangeBroadcaster } from '../background/readActivity';
 import { createTabContext } from '../background/tabContext';
-import { refreshToolbarCue } from '../background/toolbarCue';
+import { refreshToolbarCue, setToolbarCueEnabled } from '../background/toolbarCue';
 import { createUptime } from '../background/uptime';
 import { failure, type MirrorChanged } from '../shared/messages';
 import type { ExitMode, MirrorConfig } from '../shared/mirror';
@@ -29,10 +29,16 @@ function run(label: string, work: () => Promise<unknown>): void {
   });
 }
 
+const REEL_TAB_URLS = [
+  'https://www.youtube.com/*',
+  'https://www.instagram.com/*',
+  'https://www.facebook.com/*',
+];
+
 function broadcastMirror(config: MirrorConfig): void {
   const message: MirrorChanged = { type: 'mirror:changed', config };
   chrome.runtime.sendMessage(message).catch(() => undefined);
-  chrome.tabs.query({}).then((tabs) => {
+  chrome.tabs.query({ url: REEL_TAB_URLS }).then((tabs) => {
     for (const tab of tabs) {
       if (tab.id !== undefined) {
         chrome.tabs.sendMessage(tab.id, message).catch(() => undefined);
@@ -79,6 +85,7 @@ export default defineBackground(() => {
       run('toolbar cue', () => refreshToolbarCue(database.open, true));
     },
     onMirrorChanged: (config) => {
+      setToolbarCueEnabled(config.toolbarCue);
       broadcastMirror(config);
       run('toolbar cue', () => refreshToolbarCue(database.open, false));
     },

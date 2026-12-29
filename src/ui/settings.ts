@@ -3,8 +3,8 @@
 // via `#activity` so Popup, App, Worker, and Collectors share one single source of truth.
 
 import { DEFAULT_MIRROR_CONFIG, SESSION_GAPS_MS, WIND_DOWN_MINUTES, type SessionGapMs, type WindDownMinutes } from '../shared/mirror';
-import type { RibbonMode } from './app/WeightRibbon';
 
+export type RibbonMode = 'weight' | 'clock';
 export const OPEN_ON = ['today', 'sittings', 'trends'] as const;
 export type OpenOn = (typeof OPEN_ON)[number];
 
@@ -97,5 +97,3 @@ export function watchSettings(listener: (settings: Settings) => void): () => voi
     return () => undefined;
   }
 }
-
-export { SESSION_GAPS_MS, type SessionGapMs };

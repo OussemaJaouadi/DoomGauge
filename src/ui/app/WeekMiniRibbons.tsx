@@ -17,10 +17,19 @@ interface WeekMiniRibbonsProps {
   height?: number;
 }
 
-export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, height = 88 }: WeekMiniRibbonsProps) {
+function formatCompactMin(ms: number): string {
+  if (ms <= 0) return '0m';
+  const mins = Math.round(ms / 60_000);
+  if (mins === 0) return '<1m';
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem === 0 ? `${h}h` : `${h}h${rem}`;
+}
+
+export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, height = 84 }: WeekMiniRibbonsProps) {
   const maxMs = Math.max(1, ...days.map((day) => day.totalMs));
   const activeTotals = days.map((d) => d.totalMs).filter((ms) => ms > 0);
-  const hasZeroDays = activeTotals.length < days.length;
   const refMedian = median(activeTotals);
   const medianPct = refMedian !== undefined && maxMs > 0 ? Math.min(96, Math.max(6, (refMedian / maxMs) * 100)) : undefined;
 
@@ -31,6 +40,7 @@ export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, hei
           <div
             className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-muted-foreground/45"
             style={{ top: `${Math.round(height * (1 - medianPct / 100))}px` }}
+            title={`Median active day: ${formatDuration(refMedian!)}`}
             aria-hidden="true"
           />
         ) : null}
@@ -44,14 +54,14 @@ export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, hei
               <>
                 <span className="flex w-full flex-col justify-end" style={{ height }}>
                   {day.sittings.length > 0 ? (
-                    <span className="flex w-full flex-col-reverse gap-[2px] overflow-hidden" style={{ height: barH }}>
+                    <span className="flex w-full flex-col-reverse gap-[2px] overflow-hidden rounded-[2px]" style={{ height: barH }}>
                       {day.sittings.map((sitting) => (
                         <span
                           key={sitting.run.id}
                           style={{ flex: `${Math.max(0.06, sitting.run.activeMs / Math.max(1, day.totalMs))} 1 0%` }}
                           className={cn(
                             'relative block w-full',
-                            sitting.isDeepPull ? 'bg-pull-watched' : active ? 'bg-watched' : 'bg-muted-foreground/60',
+                            sitting.isDeepPull ? 'bg-pull-watched' : active ? 'bg-watched' : 'bg-muted-foreground/55',
                           )}
                         >
                           {sitting.pastWindDown ? <span className="absolute inset-x-0 top-0 h-[1.5px] bg-bedtime" aria-hidden="true" /> : null}
@@ -62,12 +72,12 @@ export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, hei
                     <span className="block h-[2px] w-full bg-border" />
                   )}
                 </span>
-                <span className={cn('mt-1.5 flex items-center gap-1 font-mono text-xs', active ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+                <span className={cn('mt-1.5 flex items-center gap-1 font-mono text-[11px]', active ? 'font-medium text-foreground' : 'text-muted-foreground')}>
                   <span>{weekday}</span>
                   {marker ? <span className="inline-block h-1.5 w-1.5 rounded-full bg-pull-watched" title={marker} aria-label={marker} /> : null}
                 </span>
-                <span className={cn('block font-mono text-[11px]', active ? 'text-foreground' : 'text-muted-foreground')}>
-                  {day.totalMs > 0 ? formatDuration(day.totalMs) : '0m'}
+                <span className={cn('block whitespace-nowrap font-mono text-[11px]', active ? 'text-foreground' : 'text-muted-foreground')}>
+                  {formatCompactMin(day.totalMs)}
                 </span>
                 <span className={cn('mt-1 block h-[2px] w-full', active ? 'bg-foreground' : 'bg-transparent')} aria-hidden="true" />
               </>
@@ -82,11 +92,6 @@ export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, hei
           })}
         </div>
       </div>
-      {refMedian !== undefined ? (
-        <span className="font-mono text-[11px] text-muted-foreground">
-          dashed: {hasZeroDays ? 'active-day' : '7-day'} median ({formatDuration(refMedian)})
-        </span>
-      ) : null}
     </div>
   );
 }

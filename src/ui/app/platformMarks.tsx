@@ -3,9 +3,10 @@
 
 import { Fragment } from 'react';
 
-import { formatWindDownLabel } from '../../shared/mirror';
+import { formatWindDownLabel, minutesPastWindDown } from '../../shared/mirror';
 import type { Platform } from '../../shared/visit';
-import { minutesPastWindDown, type SittingWeight } from '../analysis/weight';
+import { isHuntingSitting } from '../analysis/sittingState';
+import type { SittingWeight } from '../analysis/sittingWeight';
 import { copy } from '../copy';
 import { formatDuration } from '../format';
 import { cn } from '../lib/cn';
@@ -92,33 +93,42 @@ export function SignalBadges({
 }) {
   const spill = sitting.pastWindDown ? minutesPastWindDown(sitting.run.date, sitting.run.end, windDownMinutes) : 0;
   const overMin = sitting.isDeepPull ? Math.max(0, Math.round((sitting.run.activeMs - pullThresholdMs) / 60_000)) : 0;
+  const hunting = isHuntingSitting(sitting);
   const returnMin = sitting.run.returnedAfterMs !== undefined ? Math.max(1, Math.round(sitting.run.returnedAfterMs / 60_000)) : undefined;
 
-  if (!sitting.isDeepPull && spill <= 0 && returnMin === undefined) {
-    return <span className="font-mono text-xs text-muted-foreground/55" aria-label="short break">—</span>;
+  if (!sitting.isDeepPull && !hunting && spill <= 0 && returnMin === undefined) {
+    return <span className="font-mono text-xs text-muted-foreground/55" aria-label="clean break">—</span>;
   }
 
   return (
-    <span className="inline-flex flex-wrap items-center justify-end gap-x-2.5 gap-y-0.5 font-mono text-xs">
+    <span className="inline-flex flex-wrap items-center justify-end gap-1.5 text-[11px] tabular-nums">
       {sitting.isDeepPull ? (
-        <span className="inline-flex items-center gap-1 font-medium text-pull-watched" title="Deep pull">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
+        <span className="inline-flex items-center gap-1 rounded-[5px] border border-pull-watched/30 bg-pull-watched/10 px-1.5 py-0.5 font-medium text-pull-watched" title="Long sitting">
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
             <path d="M8 2.5v10M4.5 9 8 12.5 11.5 9" />
           </svg>
-          <span>pull{overMin > 0 ? ` +${overMin}m` : ''}</span>
+          <span>long{overMin > 0 ? ` +${overMin}m` : ''}</span>
+        </span>
+      ) : null}
+      {hunting ? (
+        <span className="inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 font-medium" style={{ color: 'var(--hunting)', borderColor: 'color-mix(in srgb, var(--hunting) 30%, transparent)', background: 'color-mix(in srgb, var(--hunting) 10%, transparent)' }} title="Rapid skipping under 3s">
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
+            <path d="M3 4.5 7 8l-4 3.5M9 4.5 13 8l-4 3.5" />
+          </svg>
+          <span>rapid skip</span>
         </span>
       ) : null}
       {returnMin !== undefined ? (
-        <span className="inline-flex items-center gap-1 text-foreground" title={`Returned ${returnMin}m after previous sitting`}>
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
+        <span className="inline-flex items-center gap-1 rounded-[5px] border bg-accent/60 px-1.5 py-0.5 text-foreground" title={`Returned ${returnMin}m after previous sitting`}>
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
             <path d="M3.5 8a4.5 4.5 0 1 1 1.3 3.2M3.5 4.5V8H7" />
           </svg>
           <span>{returnMin}m back</span>
         </span>
       ) : null}
       {spill > 0 ? (
-        <span className="inline-flex items-center gap-1 text-bedtime" title={`+${spill}m past ${formatWindDownLabel(windDownMinutes)} wind-down`}>
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
+        <span className="inline-flex items-center gap-1 rounded-[5px] border border-bedtime/30 bg-bedtime/10 px-1.5 py-0.5 text-bedtime" title={`+${spill}m past ${formatWindDownLabel(windDownMinutes)} wind-down`}>
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false" className="shrink-0">
             <path d="M12.8 9.8A5.2 5.2 0 0 1 6.2 3.2a5.2 5.2 0 1 0 6.6 6.6Z" />
           </svg>
           <span>+{spill}m past {formatWindDownLabel(windDownMinutes)}</span>
@@ -135,7 +145,7 @@ export function DeltaBadge({ deltaMs, context }: { deltaMs: number; context: str
   }
   const higher = deltaMs > 0;
   return (
-    <span className={cn('inline-flex items-center gap-1 font-mono text-xs', higher ? 'text-pull-watched' : 'text-muted-foreground')}>
+    <span className={cn('inline-flex items-center gap-1 text-xs tabular-nums', higher ? 'text-pull-watched' : 'text-muted-foreground')}>
       <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false" className="shrink-0">
         {higher ? <path d="M8 13V3M4.5 6.5 8 3l3.5 3.5" /> : <path d="M8 3v10M4.5 9.5 8 13l3.5-3.5" />}
       </svg>

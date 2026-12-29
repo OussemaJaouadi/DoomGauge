@@ -1,13 +1,12 @@
 // Runs: visits of any platform chained by short gaps (R12). Pure functions over `Visit[]`.
 
+import { DEFAULT_MIRROR_CONFIG, REBOUND_MS } from '../../shared/mirror';
 import { localDateKey } from '../../shared/time';
-import { END_CAUSES, ENTRY_ROUTES, PLATFORMS, type EndCause, type EntryRoute, type Platform, type PlatformValues, type Visit } from '../../shared/visit';
+import { PLATFORMS, type EndCause, type EntryRoute, type Platform, type PlatformValues, type Visit } from '../../shared/visit';
 import { classify, median, visitEnd, type VisitClass } from './classify';
 
 /** A visit starting within this of the previous visit's end continues the run. */
-export const RUN_GAP_MS = 180_000;
-/** A run starting within this of the previous run's end is a rebound. */
-export const REBOUND_MS = 900_000;
+export const RUN_GAP_MS = DEFAULT_MIRROR_CONFIG.sessionGapMs;
 
 export interface Hop {
   /** Position in the run as a fraction of wall time, 0..1. */
@@ -53,7 +52,11 @@ function finishRun(visits: Visit[]): Run {
   const first = visits[0]!;
   const last = visits[visits.length - 1]!;
   const start = first.startedAt;
-  const end = Math.max(...visits.map(visitEnd));
+  let end = start;
+  for (const v of visits) {
+    const ve = visitEnd(v);
+    if (ve > end) end = ve;
+  }
   const wallMs = end - start;
   const activeMs = visits.reduce((sum, visit) => sum + visit.activeMs, 0);
   const platforms: Platform[] = [];
@@ -195,5 +198,3 @@ export function endCauseCounts(runs: Run[]): EndCauseCounts {
 export function passesTotal(runs: Run[]): number {
   return runs.reduce((sum, run) => sum + run.passes, 0);
 }
-
-export { END_CAUSES, ENTRY_ROUTES };

@@ -46,20 +46,35 @@ function tokenizeJsonLine(line: string): ReactNode[] {
   return tokens;
 }
 
-export function HighlightedJson({ code, highlightSubstring, className }: { code: string; highlightSubstring?: string; className?: string }) {
+export function HighlightedJson({
+  code,
+  highlightSubstring,
+  showLineNumbers = false,
+  className,
+}: {
+  code: string;
+  highlightSubstring?: string;
+  showLineNumbers?: boolean;
+  className?: string;
+}) {
   const lines = code.split('\n');
   return (
-    <pre className={cn('m-0 max-h-[360px] overflow-auto rounded-[10px] bg-surface p-4 font-mono text-xs leading-[1.68] text-foreground', className)}>
+    <pre className={cn('m-0 max-h-[360px] overflow-auto rounded-[10px] border bg-surface/75 p-4 font-mono text-xs leading-[1.68] text-foreground [scrollbar-width:thin]', className)}>
       <code>
         {lines.map((line, i) => {
           const highlighted = highlightSubstring ? line.includes(highlightSubstring) : false;
           return (
             <span
               key={i}
-              className={highlighted ? '-mx-4 block px-4' : 'block'}
+              className={highlighted ? '-mx-4 flex px-4' : 'flex'}
               style={highlighted ? { background: 'var(--syn-highlight-bg)' } : undefined}
             >
-              {tokenizeJsonLine(line)}
+              {showLineNumbers ? (
+                <span className="mr-3.5 inline-block w-5 shrink-0 select-none text-right opacity-40" aria-hidden="true">
+                  {String(i + 1).padStart(2, '0')}
+                </span>
+              ) : null}
+              <span className="min-w-0 flex-1 whitespace-pre">{tokenizeJsonLine(line)}</span>
             </span>
           );
         })}
@@ -107,7 +122,12 @@ export function HighlightedMarkdown({ code, className }: { code: string; classNa
   let inFrontmatter = false;
 
   return (
-    <pre className={cn('m-0 max-h-[300px] min-w-0 overflow-auto rounded-[10px] bg-surface p-4 font-mono text-xs leading-[1.68] text-foreground', className)}>
+    <pre
+      className={cn(
+        'm-0 max-h-[340px] min-w-0 overflow-y-auto whitespace-pre-wrap break-words rounded-[10px] border bg-surface/75 p-4 font-mono text-xs leading-[1.68] text-foreground [scrollbar-width:thin]',
+        className,
+      )}
+    >
       <code>
         {lines.map((line, i) => {
           if (line === '---') {

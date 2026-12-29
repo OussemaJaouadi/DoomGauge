@@ -84,7 +84,7 @@ function extractVisitFields(): { visit: string[]; parse: string[]; publicVisit: 
 }
 
 describe('module boundaries', () => {
-  test('layer DAG directionality (shared, collector, background, analysis, components)', () => {
+  test('layer DAG directionality (shared, collector, background, analysis, ui leaves, components)', () => {
     const violations: string[] = [];
     const allowed: Record<string, string[]> = {
       'src/shared/': ['src/shared/'],
@@ -92,17 +92,26 @@ describe('module boundaries', () => {
       'src/background/': ['src/background/', 'src/shared/'],
       'src/ui/analysis/': ['src/ui/analysis/', 'src/shared/'],
       'src/ui/components/': ['src/ui/components/', 'src/ui/lib/'],
+      'src/ui/lib/': ['src/ui/lib/'],
     };
+    const uiLeaves = new Set([
+      'src/ui/settings.ts', 'src/ui/theme.ts', 'src/ui/format.ts',
+      'src/ui/copy.ts', 'src/ui/summarize.ts', 'src/ui/exportJson.ts', 'src/ui/exportBrief.ts',
+    ]);
     for (const file of NON_TEST) {
       const rel = relative(ROOT, file);
-      const prefix = Object.keys(allowed).find((key) => rel.startsWith(key));
-      if (!prefix) {
+      if (uiLeaves.has(rel)) {
+        for (const imp of getImports(file)) {
+          if (imp.target?.startsWith('src/ui/app/') || imp.target?.startsWith('src/ui/components/')) {
+            violations.push(`${rel}:${imp.line} -> ${imp.target} (leaf cannot import app/components)`);
+          }
+        }
         continue;
       }
+      const prefix = Object.keys(allowed).find((key) => rel.startsWith(key));
+      if (!prefix) continue;
       for (const imp of getImports(file)) {
-        if (!imp.target) {
-          continue;
-        }
+        if (!imp.target) continue;
         if (!allowed[prefix]!.some((ok) => imp.target!.startsWith(ok))) {
           violations.push(`${rel}:${imp.line} -> ${imp.target}`);
         }
@@ -167,23 +176,32 @@ describe('module boundaries', () => {
     expect(fixtures).toEqual(live);
   });
 
-  test('src/shared and src/ui/analysis stay pure (zero DOM/React/IDB/chrome/storage)', () => {
-    const forbiddenImport = /from\s+['"](react|react-dom|lucide-react|radix-ui|motion|node:|bun:)/;
-    const forbiddenGlobal = /\b(chrome|document|localStorage|sessionStorage|indexedDB|fetch|navigator|React)\b/;
+  test('layer runtime purity and zero pass-through re-export shims', () => {
+    const forbiddenPureImport = /from\s+['"](react|react-dom|lucide-react|radix-ui|motion|node:|bun:)/;
+    const forbiddenPureGlobal = /\b(chrome|document|globalThis|localStorage|sessionStorage|indexedDB|fetch|XMLHttpRequest|WebSocket|navigator|React)\b|\bwindow\./;
+    const forbiddenCollector = /\b(indexedDB|localStorage|sessionStorage|chrome\.storage|chrome\.tabs)\b/;
+    const forbiddenBackground = /\b(document|localStorage|sessionStorage)\b|from\s+['"]react/;
+    const reexportShim = /^\s*export\s+(?:type\s+)?\{[^}]*\}\s+from\s+/;
     const violations: string[] = [];
     for (const file of NON_TEST) {
       const rel = relative(ROOT, file);
-      if (!rel.startsWith('src/shared/') && !rel.startsWith('src/ui/analysis/')) {
-        continue;
-      }
       readFileSync(file, 'utf8')
         .split(/\r?\n/)
         .forEach((line, index) => {
           const trimmed = line.trim();
-          if (trimmed.startsWith('//') || trimmed.startsWith('*')) {
-            return;
+          if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) return;
+          if (reexportShim.test(line)) {
+            violations.push(`${rel}:${index + 1}: pass-through re-export shim`);
           }
-          if (forbiddenImport.test(line) || forbiddenGlobal.test(line)) {
+          if (rel.startsWith('src/shared/') || rel.startsWith('src/ui/analysis/')) {
+            if (forbiddenPureImport.test(line) || forbiddenPureGlobal.test(line)) {
+              violations.push(`${rel}:${index + 1}: ${trimmed}`);
+            }
+          } else if (rel.startsWith('src/collector/') && forbiddenCollector.test(line)) {
+            violations.push(`${rel}:${index + 1}: ${trimmed}`);
+          } else if (rel.startsWith('src/background/') && forbiddenBackground.test(line)) {
+            violations.push(`${rel}:${index + 1}: ${trimmed}`);
+          } else if (rel.startsWith('src/ui/') && /\bindexedDB\b/.test(line)) {
             violations.push(`${rel}:${index + 1}: ${trimmed}`);
           }
         });
@@ -193,31 +211,39 @@ describe('module boundaries', () => {
 
   test('Visit field parity across visit.ts, parseVisit.ts, and readActivity.ts', () => {
     const { visit, parse, publicVisit } = extractVisitFields();
-    expect(visit.length).toBeGreaterThanOrEqual(16);
+    expect(visit.length).toBeGreaterThanOrEqual(20);
     expect(parse).toEqual(visit);
     expect(publicVisit).toEqual(visit);
   });
 
-  test('zero dead legacy files (every non-entrypoint, non-alias file has >= 1 non-test importer)', () => {
-    const inbound = new Map<string, number>();
+  test('zero dead legacy files (every non-entrypoint file is reachable from entrypoints)', () => {
+    const adj = new Map<string, string[]>();
     for (const file of NON_TEST) {
-      for (const imp of getImports(file)) {
-        if (imp.target) {
-          inbound.set(imp.target, (inbound.get(imp.target) ?? 0) + 1);
-        }
+      const rel = relative(ROOT, file);
+      const targets = getImports(file).flatMap((imp) => {
+        if (!imp.target) return [];
+        if (imp.target === '#activity') return ['src/ui/activitySource.live.ts', 'src/ui/activitySource.fixtures.ts'];
+        return [imp.target];
+      });
+      adj.set(rel, targets);
+    }
+    const reachable = new Set<string>();
+    const queue = NON_TEST.map((f) => relative(ROOT, f)).filter((r) => r.startsWith('src/entrypoints/'));
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (reachable.has(cur)) continue;
+      reachable.add(cur);
+      for (const next of adj.get(cur) ?? []) {
+        if (!reachable.has(next)) queue.push(next);
       }
     }
-    const skip = new Set([
-      'src/ui/activitySource.live.ts',
-      'src/ui/activitySource.fixtures.ts',
-    ]);
     const orphans = NON_TEST.map((file) => relative(ROOT, file)).filter(
-      (rel) => !rel.startsWith('src/entrypoints/') && !rel.endsWith('testSupport.ts') && !skip.has(rel) && !inbound.has(rel),
+      (rel) => !rel.endsWith('testSupport.ts') && !reachable.has(rel),
     );
     expect(orphans).toEqual([]);
   });
 
-  test('banned folders/names stay absent and new files stay under size ceiling', () => {
+  test('banned folders/names stay absent and files stay under size ceiling', () => {
     const banned = ALL_FILES.map((file) => relative(ROOT, file)).filter((rel) =>
       /\/(types|utils|config)\//.test(rel) || /\/types\.ts$/.test(rel),
     );
@@ -225,10 +251,14 @@ describe('module boundaries', () => {
 
     const grandfathered = new Set([
       'src/collector/collector.ts',
-      'src/ui/app/charts.tsx',
       'src/ui/activitySource.fixtures.ts',
       'src/background/handleMessage.ts',
     ]);
+    const staleGrandfathered = [...grandfathered].filter(
+      (rel) => readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/).length <= 220,
+    );
+    expect(staleGrandfathered).toEqual([]);
+
     const oversized = NON_TEST.filter((file) => {
       const rel = relative(ROOT, file);
       if (rel.startsWith('src/entrypoints/') || rel.endsWith('testSupport.ts') || grandfathered.has(rel)) {

@@ -5,6 +5,8 @@ import { isDateKey, localMidnight } from './time';
 
 /** Continuous sitting length that marks a deep pull rather than a short break. */
 export const DEEP_PULL_MS = 15 * 60_000;
+/** Gap window within which returning to reels counts as a quick rebound. */
+export const REBOUND_MS = 15 * 60_000;
 /** Early-morning boundary for unwrapped sleep-edge calculations (05:00 local). */
 export const EARLY_MORNING_CUTOFF_MIN = 5 * 60;
 
@@ -155,23 +157,29 @@ export function isPastWindDown(nowMs: number, windDownMinutes: number): boolean 
   return mins >= windDownMinutes || mins < EARLY_MORNING_CUTOFF_MIN;
 }
 
+/** Local wall-clock timestamp for `date` plus `minutes` (DST-safe across spring/fall transitions). */
+export function localClockMs(date: string, minutes: number): number {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y!, m! - 1, d!, Math.floor(minutes / 60), minutes % 60, 0, 0).getTime();
+}
+
 /** Whole minutes past `windDownMinutes` for a timestamp `ts` on `date`, or 0 when off/before cutoff. */
 export function minutesPastWindDown(date: string, ts: number, windDownMinutes: number): number {
   if (windDownMinutes <= 0) {
     return 0;
   }
   const midnight = localMidnight(date).getTime();
-  const cutoff = midnight + windDownMinutes * 60_000;
+  const cutoff = localClockMs(date, windDownMinutes);
   if (ts > cutoff) {
     return Math.max(1, Math.round((ts - cutoff) / 60_000));
   }
-  const earlyEnd = midnight + EARLY_MORNING_CUTOFF_MIN * 60_000;
+  const earlyEnd = localClockMs(date, EARLY_MORNING_CUTOFF_MIN);
   if (ts >= midnight && ts < earlyEnd) {
-    const mins = (ts - midnight) / 60_000;
     if (windDownMinutes >= 24 * 60) {
-      const afterMidnight = windDownMinutes - 24 * 60;
-      return mins > afterMidnight ? Math.max(1, Math.round(mins - afterMidnight)) : 0;
+      const earlyStart = localClockMs(date, windDownMinutes - 24 * 60);
+      return ts > earlyStart ? Math.max(1, Math.round((ts - earlyStart) / 60_000)) : 0;
     }
+    const mins = (ts - midnight) / 60_000;
     return Math.max(1, Math.round(mins + (24 * 60 - windDownMinutes)));
   }
   return 0;

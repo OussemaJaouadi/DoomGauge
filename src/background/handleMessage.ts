@@ -14,7 +14,7 @@ import { readRollups, readVisits } from './readActivity';
 import { saveVisit } from './saveVisit';
 import type { TabContext } from './tabContext';
 import type { Uptime } from './uptime';
-import { MAX_QUERY_DAYS, VISITS_PAGE_SIZE, failure, type Response } from '../shared/messages';
+import { MAX_IMPORT_VISITS, MAX_QUERY_DAYS, VISITS_PAGE_SIZE, failure, type Response } from '../shared/messages';
 import {
   isRecord,
   messageType,
@@ -97,6 +97,12 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
   const now = deps.now ?? (() => Date.now());
   const buckets = new Map<number, Bucket>();
   let savingIssues = 0;
+  let cachedMirror: MirrorConfig | undefined;
+
+  async function getMirrorConfig(): Promise<MirrorConfig> {
+    if (!cachedMirror) cachedMirror = await readMirrorConfig(deps.open);
+    return cachedMirror;
+  }
 
   async function save(message: unknown, sender: chrome.runtime.MessageSender): Promise<Response> {
     const collector = collectorSender(sender, deps.extensionId);
@@ -106,11 +112,11 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
     if (!takeToken(buckets, collector.tabId, now())) return failure('rate-limited');
     deps.tabContext?.markReelTab(collector.tabId);
 
-    const config = await readMirrorConfig(deps.open);
-    const sitting = deps.tabContext?.recordVisit(request.visit, config.sessionGapMs, now());
-    const visit = sitting?.switchBurst !== undefined && sitting.reels === 1 && request.visit.switchBurst === undefined
-      ? { ...request.visit, switchBurst: sitting.switchBurst }
-      : request.visit;
+    const config = await getMirrorConfig();
+    const burst = request.visit.switchBurst === undefined
+      ? deps.tabContext?.peekSwitchBurst(request.visit, config.sessionGapMs, now())
+      : undefined;
+    const visit = burst !== undefined ? { ...request.visit, switchBurst: burst } : request.visit;
 
     const outcome = await saveVisit(deps.open, {
       visit,
@@ -119,6 +125,9 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
       now: now(),
     });
     if (!outcome.ok) return failure(outcome.code);
+    const sitting = outcome.stored
+      ? deps.tabContext?.recordVisit(visit, config.sessionGapMs, now())
+      : deps.tabContext?.currentSitting(config.sessionGapMs, now());
     if (outcome.stored && request.droppedSinceAck > 0) {
       savingIssues = Math.min(MAX_SAVING_ISSUES, savingIssues + request.droppedSinceAck);
     }
@@ -133,7 +142,7 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
     if (!takeToken(buckets, collector.tabId, now())) return failure('rate-limited');
     deps.tabContext?.markReelTab(collector.tabId);
     const focused = await deps.isFocusedTab(collector.tabId).catch(() => false);
-    const config = deps.tabContext ? await readMirrorConfig(deps.open) : undefined;
+    const config = deps.tabContext ? await getMirrorConfig() : undefined;
     const sitting = config ? deps.tabContext?.currentSitting(config.sessionGapMs, now()) : undefined;
     return sitting ? { ok: true, focused, sitting } : { ok: true, focused };
   }
@@ -174,7 +183,7 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
     const collector = allowedPage ? undefined : collectorSender(sender, deps.extensionId);
     if (!allowedPage && !collector) return failure('invalid-request', 'Unexpected sender.');
     if (collector && !takeToken(buckets, collector.tabId, now())) return failure('rate-limited');
-    return { ok: true, config: await readMirrorConfig(deps.open) };
+    return { ok: true, config: await getMirrorConfig() };
   }
 
   async function mirrorSet(message: unknown, sender: chrome.runtime.MessageSender): Promise<Response> {
@@ -182,6 +191,7 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
     const request = parseMirrorSetRequest(message);
     if (!request) return failure('invalid-request', 'Malformed mirror config.');
     const config = await writeMirrorConfig(deps.open, request.config);
+    cachedMirror = config;
     deps.onMirrorChanged?.(config);
     return { ok: true, config };
   }
@@ -189,6 +199,7 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
   async function mirrorLeave(message: unknown, sender: chrome.runtime.MessageSender): Promise<Response> {
     const collector = collectorSender(sender, deps.extensionId);
     if (!collector) return failure('invalid-request', 'Unexpected sender.');
+    if (!takeToken(buckets, collector.tabId, now())) return failure('rate-limited');
     const request = parseMirrorLeaveRequest(message);
     if (!request) return failure('invalid-request', 'Malformed exit mode.');
     const action = deps.onLeaveTab ? await deps.onLeaveTab(collector.tabId, request.exitMode) : 'fallback-blank';
@@ -209,7 +220,9 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
 
   async function handleImport(message: unknown, sender: chrome.runtime.MessageSender): Promise<Response> {
     if (!isExtensionPage(sender, deps.extensionId, deps.extensionOrigin)) return failure('invalid-request', 'Unexpected sender.');
-    if (!isRecord(message) || !Array.isArray(message.visits)) return failure('invalid-request', 'Malformed import payload.');
+    if (!isRecord(message) || !Array.isArray(message.visits) || message.visits.length > MAX_IMPORT_VISITS) {
+      return failure('invalid-request', 'Malformed or oversized import payload.');
+    }
     const result = await importVisits(deps.open, message.visits, now());
     if (result.dates.length > 0) deps.onChanged(result.dates);
     return { ok: true, summary: result.summary };

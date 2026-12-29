@@ -2,7 +2,7 @@
 // Pure functions over local Visit[] / Run[] / UptimeWindow[]; zero fixed moral benchmarks.
 
 import type { UptimeWindow } from '../../shared/messages';
-import { EARLY_MORNING_CUTOFF_MIN } from '../../shared/mirror';
+import { EARLY_MORNING_CUTOFF_MIN, REBOUND_MS } from '../../shared/mirror';
 import { addDays, localDateKey, localMidnight, splitByLocalHour } from '../../shared/time';
 import { median, percentile } from './classify';
 import type { Run } from './runs';
@@ -40,9 +40,9 @@ export function unwrappedMinuteOfDay(date: string, ts: number): number {
 }
 
 /** Rolling same-weekday median shape over up to 8 prior matching weekdays (excludes `anchorDate`). */
-export function buildWeekdayBaseline(runs: Run[], anchorDate: string): WeekdayBaseline | undefined {
+export function buildWeekdayBaseline(runsOrMap: Run[] | Map<string, Run[]>, anchorDate: string): WeekdayBaseline | undefined {
   const targetDow = localMidnight(anchorDate).getDay();
-  const byDate = groupRunsByDate(runs);
+  const byDate = runsOrMap instanceof Map ? runsOrMap : groupRunsByDate(runsOrMap);
   const matchingDates: string[] = [];
   for (let week = 1; week <= 8; week++) {
     const candidate = addDays(anchorDate, -7 * week);
@@ -85,11 +85,11 @@ export function buildWeekdayBaseline(runs: Run[], anchorDate: string): WeekdayBa
 
 /** Rolling 14-day personal median of your last reel of the day (excludes `anchorDate`). */
 export function personalCircadianAnchor(
-  runs: Run[],
+  runsOrMap: Run[] | Map<string, Run[]>,
   anchorDate: string,
   todayLastEnd?: number,
 ): CircadianAnchor | undefined {
-  const byDate = groupRunsByDate(runs);
+  const byDate = runsOrMap instanceof Map ? runsOrMap : groupRunsByDate(runsOrMap);
   const mins: number[] = [];
   for (let offset = 1; offset <= 14; offset++) {
     const date = addDays(anchorDate, -offset);
@@ -120,30 +120,29 @@ export function personalSittingThreshold(runs: Run[]): number | undefined {
   return p75 !== undefined ? Math.max(5 * 60_000, Math.round(p75)) : undefined;
 }
 
-function overlapTotal(from: number, to: number, windows: UptimeWindow[]): number {
-  let sum = 0;
-  for (const w of windows) {
-    const start = Math.max(from, w.from);
-    const end = Math.min(to, w.to);
-    if (end > start) sum += end - start;
-  }
-  return sum;
-}
-
 /** Share of quiet gaps between consecutive sittings (>15m) during which the browser was actually open. */
 export function witnessedQuietCoverage(runs: Run[], uptime: UptimeWindow[]): WitnessedCoverage | undefined {
   if (runs.length < 2 || uptime.length === 0) return undefined;
+  const sorted = [...uptime].sort((a, b) => a.from - b.from);
   let gaps = 0;
   let sumRatio = 0;
+  let wIdx = 0;
   for (let i = 0; i < runs.length - 1; i++) {
     const a = runs[i]!;
     const b = runs[i + 1]!;
     const span = b.start - a.end;
-    if (span < 15 * 60_000 || localDateKey(a.start) === localDateKey(b.start) && span < 30 * 60_000) {
+    if (span < REBOUND_MS || (localDateKey(a.start) === localDateKey(b.start) && span < 2 * REBOUND_MS)) {
       continue;
     }
+    while (wIdx < sorted.length && sorted[wIdx]!.to <= a.end) wIdx += 1;
+    let overlap = 0;
+    for (let j = wIdx; j < sorted.length && sorted[j]!.from < b.start; j += 1) {
+      const start = Math.max(a.end, sorted[j]!.from);
+      const end = Math.min(b.start, sorted[j]!.to);
+      if (end > start) overlap += end - start;
+    }
     gaps += 1;
-    sumRatio += Math.min(1, overlapTotal(a.end, b.start, uptime) / span);
+    sumRatio += Math.min(1, overlap / span);
   }
   return gaps > 0 ? { gaps, meanWitnessed: sumRatio / gaps } : undefined;
 }

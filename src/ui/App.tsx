@@ -7,7 +7,9 @@ import { deleteVisits } from '#activity';
 import { DEEP_PULL_MS } from '../shared/mirror';
 import { addDays, localDateKey } from '../shared/time';
 import { buildWeekdayBaseline, personalCircadianAnchor, personalSittingThreshold } from './analysis/baselines';
+import { buildSurvivalCurve } from './analysis/patterns';
 import { buildRuns } from './analysis/runs';
+import { buildDayFocusStretches } from './analysis/sittingState';
 import { buildDayWeight, buildWeekWeights, groupRunsByDate } from './analysis/weight';
 import { copy } from './copy';
 import { formatDayShort } from './format';
@@ -25,7 +27,12 @@ import { buildHash, navigate, PAGES, useRoute, type Page } from './app/router';
 import { useAppKeyboard } from './app/useKeyboard';
 import { useDayMarkers, useMirrorConfig, useSettings, useStoreStats } from './app/useSettings';
 
-const NAV_LABELS: Record<Page, string> = { today: 'Today', sittings: 'Sittings', trends: 'Trends', settings: 'Settings' };
+const NAV_ITEMS: Record<Page, { label: string; icon: string }> = {
+  today: { label: 'Today', icon: 'M8 4v4l2.5 1.5M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z' },
+  sittings: { label: 'Sittings', icon: 'M2.5 4.5h11M2.5 8h11M2.5 11.5h7' },
+  trends: { label: 'Patterns', icon: 'M2.5 12l3-4 3 2.5 5-6.5' },
+  settings: { label: 'Settings', icon: 'M3 5h10M3 11h10M6 3.5v3M10 9.5v3' },
+};
 
 export function App() {
   const [settings, updateSettings] = useSettings();
@@ -52,8 +59,16 @@ export function App() {
 
   const dayWeight = useMemo(() => buildDayWeight(runsByDate, anchorDate, mirror.config.windDownMinutes, pullThresholdMs), [runsByDate, anchorDate, mirror.config.windDownMinutes, pullThresholdMs]);
   const weekWeights = useMemo(() => buildWeekWeights(runsByDate, anchorDate, mirror.config.windDownMinutes, pullThresholdMs), [runsByDate, anchorDate, mirror.config.windDownMinutes, pullThresholdMs]);
-  const baseline = useMemo(() => buildWeekdayBaseline(allRuns, anchorDate), [allRuns, anchorDate]);
-  const circadian = useMemo(() => personalCircadianAnchor(allRuns, anchorDate, dayWeight.lastReelEnd), [allRuns, anchorDate, dayWeight.lastReelEnd]);
+  const baseline = useMemo(() => buildWeekdayBaseline(runsByDate, anchorDate), [runsByDate, anchorDate]);
+  const circadian = useMemo(() => personalCircadianAnchor(runsByDate, anchorDate, dayWeight.lastReelEnd), [runsByDate, anchorDate, dayWeight.lastReelEnd]);
+  const focusSummary = useMemo(
+    () => buildDayFocusStretches([...(runsByDate.get(addDays(anchorDate, -1)) ?? []), ...(runsByDate.get(anchorDate) ?? [])], read.uptime ?? [], anchorDate),
+    [runsByDate, read.uptime, anchorDate],
+  );
+  const survivalKneeMin = useMemo(
+    () => (route.page === 'settings' ? buildSurvivalCurve(allRuns, pullThresholdMs).kneeMin : undefined),
+    [route.page, allRuns, pullThresholdMs],
+  );
 
   useEffect(() => { setSelectedSittingId(undefined); }, [anchorDate]);
 
@@ -83,7 +98,15 @@ export function App() {
     storeStats.refresh();
   }, [read, storeStats]);
 
-  const isDark = theme === 'dark' || (theme === 'system' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const [systemDark, setSystemDark] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const isDark = theme === 'dark' || (theme === 'system' && systemDark);
 
   return (
     <MotionProvider>
@@ -93,23 +116,23 @@ export function App() {
             <a href={buildHash({ page: 'today', rangeKind: '7d' })} className="justify-self-start text-[15px] font-semibold tracking-tight text-foreground no-underline">
               DoomGauge
             </a>
-            <nav className="flex items-center gap-7" aria-label={copy.pageGroup}>
-              {PAGES.map((page) => {
-                const active = route.page === page;
-                return (
-                  <a
-                    key={page}
-                    href={buildHash({ ...route, page })}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'border-b-2 py-1 text-sm no-underline transition-colors duration-150 motion-reduce:transition-none',
-                      active ? 'border-foreground font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {NAV_LABELS[page]}
-                  </a>
-                );
-              })}
+            <nav className="flex items-center gap-6" aria-label={copy.pageGroup}>
+              {PAGES.map((page) => (
+                <a
+                  key={page}
+                  href={buildHash({ ...route, page })}
+                  aria-current={route.page === page ? 'page' : undefined}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 border-b-2 py-1 text-sm no-underline transition-colors duration-150 motion-reduce:transition-none',
+                    route.page === page ? 'border-foreground font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-3.5 w-3.5 shrink-0">
+                    <path d={NAV_ITEMS[page].icon} />
+                  </svg>
+                  <span>{NAV_ITEMS[page].label}</span>
+                </a>
+              ))}
             </nav>
             <div className="flex items-center justify-self-end gap-4 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5 font-mono">
@@ -129,7 +152,7 @@ export function App() {
           {showShortcuts ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-y py-2 font-mono text-[11px] text-muted-foreground">
               <span>1–4 views · [ ] prev/next day · t today · ← → step sittings · q quiet mode · ? close</span>
-              <button type="button" onClick={onEscape} className="cursor-pointer text-foreground">×</button>
+              <button type="button" onClick={onEscape} aria-label="Close keyboard shortcuts" className="cursor-pointer text-foreground">×</button>
             </div>
           ) : null}
 
@@ -148,60 +171,35 @@ export function App() {
               <>
                 {route.page === 'today' ? (
                   <TodayPage
-                    day={dayWeight}
-                    week={weekWeights}
-                    windDownMinutes={mirror.config.windDownMinutes}
-                    pullThresholdMs={pullThresholdMs}
-                    ribbonMode={settings.ribbonMode}
-                    quietMode={settings.quietMode}
-                    baseline={baseline}
-                    circadian={circadian}
-                    markers={dayMarkers.markers}
-                    selectedSittingId={selectedSittingId}
-                    onSelectSitting={setSelectedSittingId}
-                    onRibbonMode={(ribbonMode) => updateSettings({ ribbonMode })}
-                    onToggleMarker={dayMarkers.toggle}
+                    day={dayWeight} week={weekWeights} windDownMinutes={mirror.config.windDownMinutes}
+                    pullThresholdMs={pullThresholdMs} ribbonMode={settings.ribbonMode} baseline={baseline}
+                    circadian={circadian} focusSummary={focusSummary} markers={dayMarkers.markers}
+                    selectedSittingId={selectedSittingId} onSelectSitting={setSelectedSittingId}
+                    onRibbonMode={(ribbonMode) => updateSettings({ ribbonMode })} onToggleMarker={dayMarkers.toggle}
                     onSelectDate={(date) => navigate({ ...route, date: date === today ? undefined : date })}
                     onOpenSittings={() => navigate({ ...route, page: 'sittings' })}
                   />
                 ) : null}
                 {route.page === 'sittings' ? (
                   <SittingsPage
-                    runsByDate={runsByDate}
-                    anchorDate={anchorDate}
-                    rangeKind={route.rangeKind}
-                    platform={route.platform}
-                    windDownMinutes={mirror.config.windDownMinutes}
-                    pullThresholdMs={pullThresholdMs}
-                    quietMode={settings.quietMode}
+                    runsByDate={runsByDate} anchorDate={anchorDate} rangeKind={route.rangeKind}
+                    platform={route.platform} windDownMinutes={mirror.config.windDownMinutes} pullThresholdMs={pullThresholdMs}
                     onRangeKind={(rangeKind) => navigate({ ...route, rangeKind })}
-                    onPlatform={(platform) => navigate({ ...route, platform })}
-                    onDeleteSitting={handleDeleteSitting}
+                    onPlatform={(platform) => navigate({ ...route, platform })} onDeleteSitting={handleDeleteSitting}
                   />
                 ) : null}
                 {route.page === 'trends' ? (
                   <TrendsPage
-                    visits={read.visits}
-                    uptime={read.uptime ?? []}
-                    markers={dayMarkers.markers}
-                    anchorDate={anchorDate}
-                    config={mirror.config}
-                    pullThresholdMs={pullThresholdMs}
+                    visits={read.visits} runs={allRuns} runsByDate={runsByDate} uptime={read.uptime ?? []}
+                    markers={dayMarkers.markers} anchorDate={anchorDate} config={mirror.config} pullThresholdMs={pullThresholdMs}
                   />
                 ) : null}
                 {route.page === 'settings' ? (
                   <SettingsPage
-                    settings={settings}
-                    mirror={mirror.config}
-                    visits={read.visits}
-                    uptime={read.uptime ?? []}
-                    markers={dayMarkers.markers}
-                    stats={storeStats.stats}
-                    personalPullMs={personalPullMs}
-                    today={today}
-                    onSettings={updateSettings}
-                    onMirror={mirror.update}
-                    onImported={read.retry}
+                    settings={settings} mirror={mirror.config} visits={read.visits} uptime={read.uptime ?? []}
+                    markers={dayMarkers.markers} stats={storeStats.stats} personalPullMs={personalPullMs}
+                    pullThresholdMs={pullThresholdMs} survivalKneeMin={survivalKneeMin} medianLastMin={circadian?.medianLastMin}
+                    today={today} onSettings={updateSettings} onMirror={mirror.update} onImported={read.retry}
                     onRefreshStats={storeStats.refresh}
                   />
                 ) : null}

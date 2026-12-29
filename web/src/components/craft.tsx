@@ -8,7 +8,7 @@ import { IconAlert, IconCheck, IconCopy } from './icons';
 
 export function SlidingValue({ value, className }: { value: string; className?: string }) {
   return (
-    <span className={cn('inline-flex overflow-hidden font-mono leading-none', className)} aria-live="polite">
+    <span className={cn('inline-flex overflow-hidden font-sans leading-none tabular-nums', className)} aria-live="polite">
       <AnimatePresence mode="popLayout" initial={false}>
         <m.span
           key={value}

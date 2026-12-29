@@ -5,11 +5,11 @@ import { useEffect, useState } from 'react';
 import { isDateKey } from '../../shared/time';
 import { isPlatform, type Platform } from '../../shared/visit';
 import type { OpenOn } from '../settings';
+import { RANGE_KINDS, type RangeKind } from '../summarize';
 
 export const PAGES = ['today', 'sittings', 'trends', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
-export const RANGE_KINDS = ['day', '7d', '30d', '90d'] as const;
-export type AppRangeKind = (typeof RANGE_KINDS)[number];
+export type AppRangeKind = RangeKind;
 
 export interface Route {
   page: Page;

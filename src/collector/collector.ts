@@ -377,7 +377,9 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     if (current && current.reelId !== routeId) {
       finishVisit('completed', routeId === undefined ? 'left' : endedSeen ? 'ended' : 'next');
     }
-    const candidate: ReelCandidate | undefined = routeId ? findReel(platform, doc, env.viewport()) : undefined;
+    const candidate: ReelCandidate | undefined = routeId && doc.visibilityState !== 'hidden'
+      ? findReel(platform, doc, env.viewport())
+      : undefined;
     if (!candidate) {
       progress = undefined;
       loopTrack = undefined;

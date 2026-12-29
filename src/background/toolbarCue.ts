@@ -13,6 +13,12 @@ function formatShort(ms: number): string {
   return hrs === 0 ? `${mins}m` : `${hrs}h ${String(mins % 60).padStart(2, '0')}m`;
 }
 
+let cachedToolbarCue: boolean | undefined;
+
+export function setToolbarCueEnabled(enabled: boolean): void {
+  cachedToolbarCue = enabled;
+}
+
 export async function refreshToolbarCue(
   open: OpenDatabase,
   activeOnReel: boolean,
@@ -21,8 +27,10 @@ export async function refreshToolbarCue(
   if (typeof chrome === 'undefined' || !chrome.action) {
     return;
   }
-  const config = await readMirrorConfig(open);
-  if (!config.toolbarCue) {
+  if (cachedToolbarCue === undefined) {
+    cachedToolbarCue = (await readMirrorConfig(open)).toolbarCue;
+  }
+  if (!cachedToolbarCue) {
     await Promise.all([
       chrome.action.setBadgeText({ text: '' }).catch(() => undefined),
       chrome.action.setTitle({ title: 'DoomGauge' }).catch(() => undefined),

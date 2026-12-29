@@ -4,6 +4,7 @@
 
 import { formatMirrorNow, formatMirrorShort, MIRROR_STYLE } from './mirrorStyles';
 import { DEEP_PULL_MS, DEFAULT_MIRROR_CONFIG, isPastWindDown, type ExitMode, type MirrorConfig } from '../shared/mirror';
+import { QUICK_SKIP_MS } from '../shared/visit';
 
 export interface MirrorSittingState {
   onReel: boolean;
@@ -55,11 +56,11 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
   const active = () => config.mode !== 'off' || config.airlockMinutes > 0 || config.airlockAtWindDown;
 
   function ensureMounted(): boolean {
-    if (host) return true;
+    if (host && host.isConnected !== false) return true;
+    if (host) unmount();
     const root = doc.documentElement;
     if (!root || typeof root.attachShadow !== 'function' || typeof doc.createElement !== 'function') return false;
     host = doc.createElement('div');
-    host.setAttribute('data-doomgauge-mirror', '');
     shadow = host.attachShadow({ mode: 'closed' });
     const style = doc.createElement('style');
     style.textContent = MIRROR_STYLE;
@@ -75,7 +76,10 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
     windDownDismissedSitting = lastSitting;
   }
 
-  const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && airlockVisible) dismissAirlock(lastActiveMs); };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.isTrusted === false) return;
+    if (event.key === 'Escape' && airlockVisible) dismissAirlock(lastActiveMs);
+  };
   win.addEventListener('keydown', onKeyDown);
 
   function unmount(): void {
@@ -96,7 +100,7 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
       pillEl = doc.createElement('button');
       pillEl.type = 'button';
       pillEl.title = 'Click to hide counter for this sitting';
-      pillEl.addEventListener('click', () => { hiddenPillSitting = lastSitting; pillEl?.remove(); pillEl = undefined; });
+      pillEl.addEventListener('click', (e) => { e?.stopPropagation?.(); hiddenPillSitting = lastSitting; pillEl?.remove(); pillEl = undefined; });
       shadow.appendChild(pillEl);
     }
     pillEl.className = late ? 'dg-pill late' : state.activeMs >= DEEP_PULL_MS ? 'dg-pill pull' : 'dg-pill';
@@ -115,7 +119,7 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
     let reason: string | undefined;
     if (state.hops > lastHops) reason = `${state.hops + 1} apps this sitting`;
     else if (streakBand > lastStreakBand && state.fastSkipStreak >= BLUR_STREAK) reason = `${state.fastSkipStreak} fast skips`;
-    else if (state.reboundMs !== undefined && reboundPulsedSitting !== state.sittingId && state.activeMs >= 3000) {
+    else if (state.reboundMs !== undefined && reboundPulsedSitting !== state.sittingId && state.activeMs >= QUICK_SKIP_MS) {
       reboundPulsedSitting = state.sittingId;
       reason = `back ${formatMirrorShort(state.reboundMs)} after closing`;
     }
@@ -155,15 +159,15 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
       const top = doc.createElement('div'); top.className = 'dg-top';
       const big = doc.createElement('p'); big.className = 'dg-big';
       const clock = doc.createElement('span'); clock.className = 'dg-clock';
-      const x = doc.createElement('button'); x.type = 'button'; x.className = 'dg-x'; x.textContent = '×'; x.title = 'Dismiss (Esc)';
-      x.addEventListener('click', () => dismissAirlock(lastActiveMs));
+      const x = doc.createElement('button'); x.type = 'button'; x.className = 'dg-x'; x.textContent = '×'; x.title = 'Dismiss (Esc)'; x.setAttribute('aria-label', 'Dismiss airlock');
+      x.addEventListener('click', (e) => { e?.stopPropagation?.(); dismissAirlock(lastActiveMs); });
       top.append(big, clock, x);
       const sub = doc.createElement('p'); sub.className = 'dg-sub';
       const actions = doc.createElement('div'); actions.className = 'dg-actions';
       const leave = doc.createElement('button'); leave.type = 'button'; leave.className = 'dg-btn primary'; leave.textContent = 'Step out';
-      leave.addEventListener('click', () => { dismissAirlock(lastActiveMs); onLeave(config.exitMode); });
+      leave.addEventListener('click', (e) => { e?.stopPropagation?.(); dismissAirlock(lastActiveMs); onLeave(config.exitMode); });
       keepBtn = doc.createElement('button'); keepBtn.type = 'button'; keepBtn.className = 'dg-btn secondary';
-      keepBtn.addEventListener('click', () => dismissAirlock(lastActiveMs));
+      keepBtn.addEventListener('click', (e) => { e?.stopPropagation?.(); dismissAirlock(lastActiveMs); });
       actions.append(leave, keepBtn);
       airlockEl.append(top, sub, actions);
       shadow.appendChild(airlockEl);
@@ -186,8 +190,11 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
 
   return {
     setConfig(next) {
+      const airlockChanged = next.airlockMinutes !== config.airlockMinutes;
       config = next;
-      nextAirlockMs = config.airlockMinutes > 0 ? config.airlockMinutes * 60_000 : Infinity;
+      if (airlockChanged) {
+        nextAirlockMs = config.airlockMinutes > 0 ? config.airlockMinutes * 60_000 : Infinity;
+      }
       if (!active()) unmount();
     },
     update(state) {

@@ -2,18 +2,13 @@
 // Contains zero reelIds, zero URLs, zero network calls — pure factual aggregates + neutral guardrails.
 
 import type { UptimeWindow } from '../shared/messages';
-import { formatWindDownLabel, type DayMarkers, type MirrorConfig } from '../shared/mirror';
+import { DEEP_PULL_MS, formatWindDownLabel, type DayMarkers, type MirrorConfig } from '../shared/mirror';
 import { addDays, localDateKey } from '../shared/time';
 import type { Visit } from '../shared/visit';
 import { personalCircadianAnchor, personalSittingThreshold, witnessedQuietCoverage } from './analysis/baselines';
 import { buildRuns } from './analysis/runs';
 import { buildDayWeight, groupRunsByDate, type DayWeight } from './analysis/weight';
-import { formatClock, formatDuration, formatPercent } from './format';
-
-function formatUnwrapped(mins: number): string {
-  const wrapped = ((Math.round(mins) % (24 * 60)) + 24 * 60) % (24 * 60);
-  return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
-}
+import { formatClock, formatDuration, formatMinutes, formatPercent } from './format';
 
 export function buildPatternBrief(
   visits: Visit[],
@@ -22,6 +17,7 @@ export function buildPatternBrief(
   anchorDate: string,
   config: MirrorConfig,
   windowDays = 14,
+  pullThresholdMs = DEEP_PULL_MS,
 ): string {
   const fromDate = addDays(anchorDate, -(windowDays - 1));
   const inWindow = visits.filter((v) => {
@@ -33,7 +29,7 @@ export function buildPatternBrief(
 
   const days: DayWeight[] = [];
   for (let i = 0; i < windowDays; i++) {
-    days.push(buildDayWeight(byDate, addDays(fromDate, i), config.windDownMinutes));
+    days.push(buildDayWeight(byDate, addDays(fromDate, i), config.windDownMinutes, pullThresholdMs));
   }
   const activeDays = days.filter((d) => d.totalMs > 0);
   const totalMs = activeDays.reduce((s, d) => s + d.totalMs, 0);
@@ -55,6 +51,7 @@ export function buildPatternBrief(
   const p75 = personalSittingThreshold(runs);
   const coverage = witnessedQuietCoverage(runs, uptime);
 
+  const pullMin = Math.round(pullThresholdMs / 60_000);
   const lines: string[] = [
     '---',
     `generated: ${anchorDate}`,
@@ -78,12 +75,12 @@ export function buildPatternBrief(
     '',
     '## Summary',
     `- Active days: ${activeDays.length}/${windowDays} · Total: ${formatDuration(totalMs)} (avg ${formatDuration(avgActiveMs)}/active day)`,
-    `- Sitting shape: ${breaksCount} breaks (<15m) · ${pullsCount} deep pulls (${formatPercent(totalMs > 0 ? pullsMs / totalMs : 0)} of time)${p75 ? ` · personal p75 sitting: ${formatDuration(p75)}` : ''}`,
+    `- Sitting shape: ${breaksCount} breaks (<${pullMin}m) · ${pullsCount} deep pulls (${formatPercent(totalMs > 0 ? pullsMs / totalMs : 0)} of time)${p75 ? ` · personal p75 sitting: ${formatDuration(p75)}` : ''}`,
     `- Reel texture: ${watched} settled (${loops} looped) · ${fastSkips} fast skips (<3s) · ${passesTotal} passed without playing · ${hopsTotal} mid-sitting app hops`,
     `- Stutters & focus: ${returns15} rebounds ≤15m (${returns5} ≤5m, ${closedRebounds} after closing tab) · Muted share: ${formatPercent(totalMs > 0 ? mutedMs / totalMs : 0)}`,
   ];
   if (circadian) {
-    lines.push(`- Personal sleep edge (14d median): ${formatUnwrapped(circadian.medianLastMin)} (${circadian.sampleDays} days)`);
+    lines.push(`- Personal sleep edge (14d median): ${formatMinutes(circadian.medianLastMin)} (${circadian.sampleDays} days)`);
   }
   if (coverage) {
     lines.push(`- Witnessed quiet gaps: browser open during ${formatPercent(coverage.meanWitnessed)} of ${coverage.gaps} quiet stretches`);

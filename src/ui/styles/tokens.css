@@ -1,4 +1,4 @@
-/* DoomGauge — The Weight Canvas design tokens.
+/* DoomGauge — Cool Architectural Slate tokens (Light, Dark, Quiet Light, Quiet Dark).
    Local variable fonts only (public/fonts/*.woff2); zero network requests. */
 
 @font-face {
@@ -20,50 +20,58 @@
 :root {
   color-scheme: light dark;
 
-  /* Light mode — cool overcast silver, zero #FFF glare */
-  --bg: #eceef2;
-  --surface: #e3e6ec;
-  --raised: #d9dde5;
-  --border: rgba(18, 20, 24, 0.14);
-  --border-strong: rgba(18, 20, 24, 0.3);
-  --text: #121418;
-  --text-muted: #555d6a;
-  --text-disabled: #8f97a3;
-  --accent: #2967d8;
-  --accent-strong: #1e4eb0;
-  --danger: #c63b3b;
+  /* Crisp neutral daylight — cool slate (H ~258deg), zero cream/beige */
+  --bg: #f2f4f7;
+  --surface: #fcfcfd;
+  --raised: #e7ebf1;
+  --elevated: #ffffff;
+  --border: rgba(16, 20, 28, 0.1);
+  --border-strong: rgba(16, 20, 28, 0.22);
 
-  /* Weight Canvas pigments — monochrome-first + calm cobalt + restrained vermilion */
-  --watched: #1e222a;
-  --skipped: #c4cbd6;
-  --pull-watched: #2967d8;
-  --pull-skipped: #b5cbf0;
-  --bedtime: #c63b3b;
+  --text: #13161d;
+  --text-muted: #505968;
+  --text-faint: #636c7c;
+  --text-disabled: #868f9e;
 
-  /* Platform map for Trends / Sittings attribution */
-  --platform-youtube: #c63b3b;
-  --platform-instagram: #7c3aed;
-  --platform-facebook: #2967d8;
+  --accent: #2b5fb8;
+  --accent-strong: #204992;
+  --danger: #b53838;
   --on-accent: #f8f9fb;
 
-  /* Compatibility tokens for shared charts */
-  --run: #2967d8;
-  --night: #c63b3b;
-  --night-tint: rgba(198, 59, 59, 0.08);
-  --ink-1: #121418;
-  --ink-2: #2b303a;
-  --ink-3: #454c59;
-  --ink-4: #555d6a;
-  --ink-5: #8a929e;
-  --ink-6: #aeb6c4;
-  --ink-7: #c4cbd6;
+  /* Weight Canvas pigments — breaks quieter than long sittings */
+  --watched: #2e3440;
+  --skipped: #cbd1dc;
+  --pull-watched: #2b5fb8;
+  --pull-skipped: #c3d3f0;
+  --hunting: #9e5c10;
+  --focus-stretch: rgba(27, 118, 84, 0.13);
+  --focus-stretch-text: #1b664a;
+  --bedtime: #b53838;
 
-  --hover-surface: rgba(18, 20, 24, 0.055);
-  --active-surface: rgba(18, 20, 24, 0.1);
+  /* Platform pigments */
+  --platform-youtube: #b33939;
+  --platform-instagram: #6d3eb5;
+  --platform-facebook: #2b5fb8;
+
+  /* Shared chart compatibility */
+  --run: #2b5fb8;
+  --night: #b53838;
+  --night-tint: rgba(181, 56, 56, 0.08);
+  --ink-1: #13161d;
+  --ink-2: #2e3440;
+  --ink-3: #454e5e;
+  --ink-4: #505968;
+  --ink-5: #7c8594;
+  --ink-6: #aeb6c4;
+  --ink-7: #cbd1dc;
+
+  --hover-surface: rgba(16, 20, 28, 0.045);
+  --active-surface: rgba(16, 20, 28, 0.085);
 
   --font-text: 'Golos Text', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-numbers: 'Spline Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
+  --size-0: 11px;
   --size-1: 12px;
   --size-2: 14px;
   --size-3: 15px;
@@ -77,118 +85,191 @@
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--text);
 }
 
+/* Dark mode — lifted architectural slate (no OLED pitch black, breaks quieter than long sittings) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #0b0c0e;
-    --surface: #121418;
-    --raised: #1a1d24;
-    --border: rgba(241, 243, 245, 0.14);
-    --border-strong: rgba(241, 243, 245, 0.28);
-    --text: #f1f3f5;
-    --text-muted: #8a929e;
-    --text-disabled: #555d6a;
-    --accent: #4c8bf5;
-    --accent-strong: #6ea3ff;
-    --danger: #e05a5a;
+    --bg: #131519;
+    --surface: #191c22;
+    --raised: #20242c;
+    --elevated: #282d37;
+    --border: rgba(232, 236, 242, 0.09);
+    --border-strong: rgba(232, 236, 242, 0.19);
+    --text: #e6e9ef;
+    --text-muted: #98a2b3;
+    --text-faint: #7c8596;
+    --text-disabled: #646d7d;
+    --accent: #5682cc;
+    --accent-strong: #7ea5e8;
+    --danger: #d46969;
+    --on-accent: #f4f6f9;
 
-    --watched: #e2e8f0;
-    --skipped: #313742;
-    --pull-watched: #4c8bf5;
-    --pull-skipped: #1f3457;
-    --bedtime: #e05a5a;
+    --watched: #616a7a;
+    --skipped: #2b313c;
+    --pull-watched: #5682cc;
+    --pull-skipped: #223047;
+    --hunting: #d19a52;
+    --focus-stretch: rgba(99, 176, 142, 0.14);
+    --focus-stretch-text: #7bc2a3;
+    --bedtime: #d46969;
 
-    --platform-youtube: #e05a5a;
-    --platform-instagram: #a78bfa;
-    --platform-facebook: #4c8bf5;
+    --platform-youtube: #c95d56;
+    --platform-instagram: #9c82d6;
+    --platform-facebook: #6892d9;
 
-    --run: #4c8bf5;
-    --night: #e05a5a;
-    --night-tint: rgba(224, 90, 90, 0.08);
-    --ink-1: #f1f3f5;
-    --ink-2: #d2d7df;
-    --ink-3: #b0b7c2;
-    --ink-4: #8a929e;
-    --ink-5: #5a6270;
-    --ink-6: #3d4450;
-    --ink-7: #2b303a;
+    --run: #5682cc;
+    --night: #d46969;
+    --night-tint: rgba(212, 105, 105, 0.1);
+    --ink-1: #e6e9ef;
+    --ink-2: #c6cdd8;
+    --ink-3: #a6afbe;
+    --ink-4: #98a2b3;
+    --ink-5: #6c7587;
+    --ink-6: #434b59;
+    --ink-7: #2b313c;
 
-    --hover-surface: rgba(241, 243, 245, 0.06);
-    --active-surface: rgba(241, 243, 245, 0.11);
+    --hover-surface: rgba(232, 236, 242, 0.055);
+    --active-surface: rgba(232, 236, 242, 0.1);
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b0c0e;
-  --surface: #121418;
-  --raised: #1a1d24;
-  --border: rgba(241, 243, 245, 0.14);
-  --border-strong: rgba(241, 243, 245, 0.28);
-  --text: #f1f3f5;
-  --text-muted: #8a929e;
-  --text-disabled: #555d6a;
-  --accent: #4c8bf5;
-  --accent-strong: #6ea3ff;
-  --danger: #e05a5a;
+  --bg: #131519;
+  --surface: #191c22;
+  --raised: #20242c;
+  --elevated: #282d37;
+  --border: rgba(232, 236, 242, 0.09);
+  --border-strong: rgba(232, 236, 242, 0.19);
+  --text: #e6e9ef;
+  --text-muted: #98a2b3;
+  --text-faint: #7c8596;
+  --text-disabled: #646d7d;
+  --accent: #5682cc;
+  --accent-strong: #7ea5e8;
+  --danger: #d46969;
+  --on-accent: #f4f6f9;
 
-  --watched: #e2e8f0;
-  --skipped: #313742;
-  --pull-watched: #4c8bf5;
-  --pull-skipped: #1f3457;
-  --bedtime: #e05a5a;
+  --watched: #616a7a;
+  --skipped: #2b313c;
+  --pull-watched: #5682cc;
+  --pull-skipped: #223047;
+  --hunting: #d19a52;
+  --focus-stretch: rgba(99, 176, 142, 0.14);
+  --focus-stretch-text: #7bc2a3;
+  --bedtime: #d46969;
 
-  --platform-youtube: #e05a5a;
-  --platform-instagram: #a78bfa;
-  --platform-facebook: #4c8bf5;
+  --platform-youtube: #c95d56;
+  --platform-instagram: #9c82d6;
+  --platform-facebook: #6892d9;
 
-  --run: #4c8bf5;
-  --night: #e05a5a;
-  --night-tint: rgba(224, 90, 90, 0.08);
-  --ink-1: #f1f3f5;
-  --ink-2: #d2d7df;
-  --ink-3: #b0b7c2;
-  --ink-4: #8a929e;
-  --ink-5: #5a6270;
-  --ink-6: #3d4450;
-  --ink-7: #2b303a;
+  --run: #5682cc;
+  --night: #d46969;
+  --night-tint: rgba(212, 105, 105, 0.1);
+  --ink-1: #e6e9ef;
+  --ink-2: #c6cdd8;
+  --ink-3: #a6afbe;
+  --ink-4: #98a2b3;
+  --ink-5: #6c7587;
+  --ink-6: #434b59;
+  --ink-7: #2b313c;
 
-  --hover-surface: rgba(241, 243, 245, 0.06);
-  --active-surface: rgba(241, 243, 245, 0.11);
+  --hover-surface: rgba(232, 236, 242, 0.055);
+  --active-surface: rgba(232, 236, 242, 0.1);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
 }
 
-/* Quiet / Headache Lens (Q) — genuine low-contrast lens across all pigments including platform marks. */
+/* Quiet mode (Q) — full low-contrast lens preserving surface elevation steps */
 :root[data-quiet='true'] {
-  --bg: #e7e9ee;
-  --text: #2c313b;
+  --bg: #e8eaee;
+  --surface: #eff1f4;
+  --raised: #dfe3e9;
+  --elevated: #f5f6f8;
+  --border: rgba(34, 39, 48, 0.09);
+  --border-strong: rgba(34, 39, 48, 0.18);
+  --text: #2a2f39;
+  --text-muted: #57606f;
+  --text-faint: #636b7a;
+  --text-disabled: #878f9c;
+  --accent: #4b5e7c;
+  --accent-strong: #3e4f69;
+  --danger: #874f4f;
   --watched: #4c5463;
-  --skipped: #c6cbd4;
-  --pull-watched: #556887;
-  --pull-skipped: #b8c2d2;
-  --bedtime: #966464;
-  --night: #966464;
-  --run: #556887;
-  --accent: #556887;
-  --platform-youtube: #966464;
-  --platform-instagram: #776c8f;
-  --platform-facebook: #556887;
+  --skipped: #cbd0d8;
+  --pull-watched: #4b5e7c;
+  --pull-skipped: #c0c8d6;
+  --hunting: #7a5d3b;
+  --focus-stretch: rgba(82, 112, 100, 0.11);
+  --focus-stretch-text: #456055;
+  --bedtime: #874f4f;
+  --night: #874f4f;
+  --night-tint: rgba(135, 79, 79, 0.07);
+  --run: #4b5e7c;
+  --platform-youtube: #874f4f;
+  --platform-instagram: #6c6182;
+  --platform-facebook: #4b5e7c;
 }
 
 :root[data-quiet='true'][data-theme='dark'] {
-  --bg: #101215;
-  --text: #cfd5dd;
-  --watched: #9ca6b5;
-  --skipped: #2b303a;
-  --pull-watched: #7b8fad;
-  --pull-skipped: #273242;
-  --bedtime: #ad7b7b;
-  --night: #ad7b7b;
-  --run: #7b8fad;
-  --accent: #7b8fad;
-  --platform-youtube: #ad7b7b;
-  --platform-instagram: #9388ad;
-  --platform-facebook: #7b8fad;
+  --bg: #17191d;
+  --surface: #1d2026;
+  --raised: #242830;
+  --elevated: #2c313b;
+  --border: rgba(214, 219, 227, 0.07);
+  --border-strong: rgba(214, 219, 227, 0.14);
+  --text: #cfd5de;
+  --text-muted: #9099a8;
+  --text-faint: #7c8494;
+  --text-disabled: #646c7a;
+  --accent: #6b7f9e;
+  --accent-strong: #8aa0c2;
+  --danger: #b58080;
+  --watched: #5b6270;
+  --skipped: #2f343e;
+  --pull-watched: #6b7f9e;
+  --pull-skipped: #293242;
+  --hunting: #a88e6e;
+  --focus-stretch: rgba(107, 140, 127, 0.11);
+  --focus-stretch-text: #8ea89d;
+  --bedtime: #b58080;
+  --night: #b58080;
+  --night-tint: rgba(181, 128, 128, 0.08);
+  --run: #6b7f9e;
+  --platform-youtube: #b58080;
+  --platform-instagram: #9488ad;
+  --platform-facebook: #7c91b2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-quiet='true']:not([data-theme='light']) {
+    --bg: #17191d;
+    --surface: #1d2026;
+    --raised: #242830;
+    --elevated: #2c313b;
+    --border: rgba(214, 219, 227, 0.07);
+    --border-strong: rgba(214, 219, 227, 0.14);
+    --text: #cfd5de;
+    --text-muted: #9099a8;
+    --text-faint: #7c8494;
+    --text-disabled: #646c7a;
+    --accent: #6b7f9e;
+    --accent-strong: #8aa0c2;
+    --danger: #b58080;
+    --watched: #5b6270;
+    --skipped: #2f343e;
+    --pull-watched: #6b7f9e;
+    --pull-skipped: #293242;
+    --hunting: #a88e6e;
+    --focus-stretch: rgba(107, 140, 127, 0.11);
+    --focus-stretch-text: #8ea89d;
+    --bedtime: #b58080;
+    --night: #b58080;
+    --night-tint: rgba(181, 128, 128, 0.08);
+    --run: #6b7f9e;
+    --platform-youtube: #b58080;
+    --platform-instagram: #9488ad;
+    --platform-facebook: #7c91b2;
+  }
 }

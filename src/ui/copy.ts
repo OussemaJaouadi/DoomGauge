@@ -19,7 +19,7 @@ export const copy = {
   retry: 'Retry',
   unknown: 'unknown',
   noPlayback: 'No reel playback recorded.',
-  selectSittingHint: 'Select a sitting above to inspect its breakdown.',
+  selectSittingHint: 'Click a block to inspect it.',
   emptyToday: 'No reel playback recorded.',
   emptyHint: 'Plays on YouTube Shorts, Instagram Reels, and Facebook Reels appear here.',
   errorTitle: 'Could not read local data',
@@ -54,7 +54,7 @@ export const copy = {
   classes: {
     open: 'open',
     interrupted: 'interrupted',
-    skip: 'fast skip <3s',
+    skip: 'skip (<3s)',
     skim: 'skim',
     full: 'full',
     loop: 'loop',

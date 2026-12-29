@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { onActivityChanged, readActivity } from '#activity';
 import type { ActivityData } from '../shared/visit';
-import { rangeOverlaps, type DateRange } from './summarize';
+import type { DateRange } from '../shared/time';
+import { rangeOverlaps } from './summarize';
 
 export type ActivityStatus = 'loading' | 'ready' | 'error' | 'stale';
 

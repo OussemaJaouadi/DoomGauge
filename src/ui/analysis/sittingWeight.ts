@@ -1,7 +1,7 @@
 // Per-sitting kinematic measurement: canonical 4-bucket reel classes (<3s / skim / full / loop),
 // fast-skip blur streaks, muted/speed shares, attention ratio, tempo shift, and DSPS wind-down overlap.
 
-import { EARLY_MORNING_CUTOFF_MIN } from '../../shared/mirror';
+import { EARLY_MORNING_CUTOFF_MIN, localClockMs } from '../../shared/mirror';
 import { localMidnight } from '../../shared/time';
 import { attention, classify } from './classify';
 import type { Run } from './runs';
@@ -41,9 +41,10 @@ function overlapMs(start: number, end: number, winStart: number, winEnd: number)
 
 export function measureSitting(run: Run, windDownMinutes: number, pullThresholdMs: number): SittingWeight {
   const midnight = localMidnight(run.date).getTime();
-  const earlyEnd = midnight + EARLY_MORNING_CUTOFF_MIN * 60_000;
-  const lateStart = windDownMinutes > 0 ? midnight + windDownMinutes * 60_000 : Infinity;
-  const nextEarlyEnd = midnight + (24 * 60 + EARLY_MORNING_CUTOFF_MIN) * 60_000;
+  const earlyEnd = localClockMs(run.date, EARLY_MORNING_CUTOFF_MIN);
+  const earlyCutoff = windDownMinutes >= 24 * 60 ? localClockMs(run.date, windDownMinutes - 24 * 60) : midnight;
+  const lateStart = windDownMinutes > 0 ? localClockMs(run.date, windDownMinutes) : Infinity;
+  const nextEarlyEnd = localClockMs(run.date, 24 * 60 + EARLY_MORNING_CUTOFF_MIN);
 
   let watchedCount = 0;
   let fastSkips = 0;
@@ -97,19 +98,19 @@ export function measureSitting(run: Run, windDownMinutes: number, pullThresholdM
       for (const span of visit.spans) {
         const from = visit.startedAt + span.from;
         const to = visit.startedAt + span.to;
-        if (windDownMinutes >= 24 * 60) {
-          pastWindDownMs += overlapMs(from, to, midnight + (windDownMinutes - 24 * 60) * 60_000, earlyEnd);
-        } else {
-          pastWindDownMs += overlapMs(from, to, midnight, earlyEnd);
-        }
+        pastWindDownMs += overlapMs(from, to, earlyCutoff, earlyEnd);
         pastWindDownMs += overlapMs(from, to, lateStart, nextEarlyEnd);
       }
     }
   });
 
   let windDownCutFraction: number | undefined;
-  if (windDownMinutes > 0 && run.start < lateStart && run.end > lateStart && run.wallMs > 0) {
-    windDownCutFraction = (lateStart - run.start) / run.wallMs;
+  if (windDownMinutes > 0 && run.wallMs > 0) {
+    if (run.start < lateStart && run.end > lateStart) {
+      windDownCutFraction = (lateStart - run.start) / run.wallMs;
+    } else if (windDownMinutes >= 24 * 60 && run.start < earlyCutoff && run.end > earlyCutoff) {
+      windDownCutFraction = (earlyCutoff - run.start) / run.wallMs;
+    }
   }
 
   const first = run.visits[0];

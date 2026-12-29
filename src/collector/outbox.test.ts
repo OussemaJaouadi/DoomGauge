@@ -147,31 +147,47 @@ describe('Outbox', () => {
 
   test('concurrent flush calls do not double-send', async () => {
     const a = visit();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
     const { outbox, sent } = harness(async (candidate) => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await gate;
       return ok(candidate);
     });
     outbox.put(a);
-    await Promise.all([outbox.flush(), outbox.flush(), outbox.flush()]);
+    const pending = Promise.all([outbox.flush(), outbox.flush(), outbox.flush()]);
+    release();
+    await pending;
     expect(sent).toHaveLength(1);
   });
 
-  test('sendUrgent preserves droppedSinceAck accounting and invokes onAck', async () => {
+  test('sendUrgent during an in-flight flush preserves droppedSinceAck and invokes onAck', async () => {
     const bad = visit({ id: '00000000-0000-4000-8000-000000000011' });
+    const slow = visit({ id: '00000000-0000-4000-8000-000000000013', revision: 1 });
     const final = visit({ id: '00000000-0000-4000-8000-000000000012', revision: 3 });
-    const { outbox, sent, acks } = harness((candidate) =>
-      candidate.id === bad.id
-        ? failure('invalid-request')
-        : ok(candidate),
-    );
+    let releaseSlow!: () => void;
+    const slowGate = new Promise<void>((resolve) => { releaseSlow = resolve; });
+    const { outbox, sent, acks } = harness(async (candidate) => {
+      if (candidate.id === bad.id) return failure('invalid-request');
+      if (candidate.id === slow.id) {
+        await slowGate;
+        return ok(candidate);
+      }
+      return ok(candidate);
+    });
     outbox.put(bad);
     await outbox.flush();
     expect(outbox.dropped).toBe(1);
 
-    outbox.put(final);
+    // Start an in-flight flush so outbox.busy === true, then call sendUrgent concurrently.
+    outbox.put(slow);
+    const inflight = outbox.flush();
+    expect(outbox.busy).toBe(true);
     await outbox.sendUrgent(final);
-    expect(sent.map((entry) => entry.dropped)).toEqual([0, 1]);
-    expect(acks).toEqual([{ ok: true, focused: true, revision: 3 }]);
+    releaseSlow();
+    await inflight;
+
+    expect(sent.find((entry) => entry.id === final.id)?.dropped).toBe(1);
+    expect(acks.some((a) => a.revision === 3)).toBe(true);
     expect(outbox.size).toBe(0);
   });
 });

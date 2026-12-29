@@ -1,12 +1,12 @@
 // Weight Canvas v3 day & week rollups over SittingWeight: breaks vs. deep pulls, stutter
 // rebounds (<=5m / <=15m), recovery stretch, and O(n) date grouping.
 
-import { DEEP_PULL_MS, minutesPastWindDown } from '../../shared/mirror';
+import { DEEP_PULL_MS } from '../../shared/mirror';
 import { addDays } from '../../shared/time';
-import { REBOUND_MS, type Run } from './runs';
+import type { Run } from './runs';
 import { measureSitting, type SittingWeight } from './sittingWeight';
 
-export const STUTTER_TIGHT_MS = 5 * 60_000;
+const STUTTER_TIGHT_MS = 5 * 60_000;
 
 export interface DayWeight {
   date: string;
@@ -145,5 +145,3 @@ export function buildWeekWeights(
     buildDayWeight(byDate, addDays(anchorDate, index - 6), windDownMinutes, pullThresholdMs),
   );
 }
-
-export { DEEP_PULL_MS, REBOUND_MS, minutesPastWindDown, type SittingWeight };

@@ -1,13 +1,16 @@
-// DoomGauge Popup — The Weight Canvas v3 pocket mirror (460 x 500).
-// Explicit words (no cryptic b/p abbreviations), Quiet low-contrast toggle, honest reel-time phrasing.
+// DoomGauge Popup — 2-Second Reality Check (460 x 500):
+// Reel time vs. longest unbroken Chrome focus, Day Integrity Tape, and quick Doorway Mirror toggle.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { DEEP_PULL_MS, formatWindDownLabel } from '../shared/mirror';
+import { DEEP_PULL_MS, formatWindDownLabel, minutesPastWindDown, type MirrorMode } from '../shared/mirror';
 import { addDays, localDateKey } from '../shared/time';
+import { personalSittingThreshold } from './analysis/baselines';
 import { buildRuns } from './analysis/runs';
-import { buildDayWeight, buildWeekWeights, groupRunsByDate, minutesPastWindDown } from './analysis/weight';
-import { sittingPlatformLabel, WeekMiniRibbons, WeightRibbon } from './app/WeightRibbon';
+import { buildDayFocusStretches, isHuntingSitting } from './analysis/sittingState';
+import { buildDayWeight, buildWeekWeights, groupRunsByDate } from './analysis/weight';
+import { WeekMiniRibbons } from './app/WeekMiniRibbons';
+import { sittingPlatformLabel, WeightRibbon } from './app/WeightRibbon';
 import { useDayMarkers, useMirrorConfig, useSettings } from './app/useSettings';
 import { copy } from './copy';
 import { formatClock, formatDateLong, formatDuration, formatPercent } from './format';
@@ -21,6 +24,12 @@ function openApp(): void {
   void chrome.tabs.create({ url: chrome.runtime.getURL('app.html') }).then(() => window.close());
 }
 
+const QUICK_MIRROR: readonly { mode: MirrorMode; label: string }[] = [
+  { mode: 'off', label: 'Off' },
+  { mode: 'doorway', label: 'Pulse' },
+  { mode: 'edge', label: 'Edge' },
+];
+
 export function PopupApp() {
   const now = Date.now();
   const today = localDateKey(now);
@@ -32,26 +41,28 @@ export function PopupApp() {
   const dayMarkers = useDayMarkers();
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 
-  useEffect(() => {
-    if (settings.quietMode) document.documentElement.setAttribute('data-quiet', 'true');
-    else document.documentElement.removeAttribute('data-quiet');
-  }, [settings.quietMode]);
-
   const allRuns = useMemo(
     () => (read.visits ? buildRuns(read.visits, mirror.config.sessionGapMs) : []),
     [read.visits, mirror.config.sessionGapMs],
   );
   const runsByDate = useMemo(() => groupRunsByDate(allRuns), [allRuns]);
+  const personalPullMs = useMemo(() => personalSittingThreshold(allRuns), [allRuns]);
+  const pullThresholdMs = settings.personalRuler && personalPullMs ? personalPullMs : DEEP_PULL_MS;
   const day = useMemo(
-    () => buildDayWeight(runsByDate, today, mirror.config.windDownMinutes, DEEP_PULL_MS),
-    [runsByDate, today, mirror.config.windDownMinutes],
+    () => buildDayWeight(runsByDate, today, mirror.config.windDownMinutes, pullThresholdMs),
+    [runsByDate, today, mirror.config.windDownMinutes, pullThresholdMs],
   );
   const week = useMemo(
-    () => buildWeekWeights(runsByDate, today, mirror.config.windDownMinutes, DEEP_PULL_MS),
-    [runsByDate, today, mirror.config.windDownMinutes],
+    () => buildWeekWeights(runsByDate, today, mirror.config.windDownMinutes, pullThresholdMs),
+    [runsByDate, today, mirror.config.windDownMinutes, pullThresholdMs],
+  );
+  const focus = useMemo(
+    () => buildDayFocusStretches([...(runsByDate.get(addDays(today, -1)) ?? []), ...(runsByDate.get(today) ?? [])], read.uptime ?? [], today),
+    [runsByDate, read.uptime, today],
   );
 
   const selected = day.sittings.find((s) => s.run.id === selectedId) ?? day.longestPull ?? day.sittings[day.sittings.length - 1];
+  const huntingCount = day.sittings.filter((s) => isHuntingSitting(s)).length;
   const windDownLabel = formatWindDownLabel(mirror.config.windDownMinutes);
   const spillMin = day.lastReelEnd !== undefined ? minutesPastWindDown(today, day.lastReelEnd, mirror.config.windDownMinutes) : 0;
   const savingIssues = activity.data?.savingIssues ?? 0;
@@ -59,39 +70,42 @@ export function PopupApp() {
   const summary = day.totalMs === 0
     ? copy.noPlayback
     : day.pullsCount > 0
-      ? `${day.pullsCount} ${day.pullsCount === 1 ? 'deep pull' : 'pulls'} took ${formatPercent(day.pullShare)} of today’s reel time · ${formatPercent(day.fastSkipShare)} <3s`
-      : day.returns15 >= 3
-        ? `${day.breaksCount} breaks · ${day.returns15} rebounds within 15m`
-        : `${day.breaksCount} short ${day.breaksCount === 1 ? 'break' : 'breaks'} · ${formatPercent(day.fastSkipShare)} <3s`;
+      ? `${day.pullsCount} ${day.pullsCount === 1 ? 'long sitting' : 'long sittings'} (${formatPercent(day.pullShare)} of today)`
+      : huntingCount > 0
+        ? `${huntingCount} rapid-skip ${huntingCount === 1 ? 'sitting' : 'sittings'} · ${formatPercent(day.fastSkipShare)} skipped (<3s)`
+        : `${day.breaksCount} short ${day.breaksCount === 1 ? 'break' : 'breaks'} · ${formatPercent(day.fastSkipShare)} skipped (<3s)`;
 
   return (
     <MotionProvider>
-      <main className="flex h-[500px] w-[460px] flex-col gap-3.5 overflow-hidden bg-background px-5 py-4 text-foreground">
-        <header className="flex items-baseline justify-between text-xs text-muted-foreground">
+      <main className="flex h-[500px] w-[460px] flex-col gap-3 overflow-hidden bg-background px-5 py-4 text-foreground">
+        <header className="flex shrink-0 items-baseline justify-between text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">{copy.today}</span>
-          <div className="flex items-center gap-3 font-mono">
+          <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => updateSettings({ quietMode: !settings.quietMode })}
               aria-pressed={settings.quietMode}
+              title="Low-contrast view"
               className={cn(
-                'cursor-pointer border-b pb-0.5 hover:text-foreground',
+                'cursor-pointer border-b pb-0.5 transition-colors hover:text-foreground motion-reduce:transition-none',
                 settings.quietMode ? 'border-foreground font-medium text-foreground' : 'border-transparent',
               )}
             >
-              Quiet
+              Quiet mode
             </button>
             <button
               type="button"
               onClick={() => updateSettings({ ribbonMode: settings.ribbonMode === 'weight' ? 'clock' : 'weight' })}
               aria-pressed={settings.ribbonMode === 'clock'}
-              className="cursor-pointer border-b border-transparent hover:border-foreground hover:text-foreground"
+              className="cursor-pointer border-b border-transparent transition-colors hover:border-foreground hover:text-foreground motion-reduce:transition-none"
             >
-              {settings.ribbonMode === 'weight' ? '24h' : 'Weight'}
+              {settings.ribbonMode === 'weight' ? copy.ribbonModes.clock : copy.ribbonModes.weight}
             </button>
-            <span>{formatDateLong(today)} · {formatClock(read.readAt ?? now)}</span>
+            <span className="font-mono">{formatDateLong(today)} · {formatClock(read.readAt ?? now)}</span>
           </div>
         </header>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
 
         {read.status === 'loading' ? (
           <div className="flex flex-1 flex-col gap-4" role="status">
@@ -105,62 +119,83 @@ export function PopupApp() {
 
         {read.visits ? (
           <>
-            <section className="flex flex-col gap-1">
-              <div className="font-mono text-[42px] font-semibold leading-none tracking-tight">
-                <AnimatedNumber value={day.totalMs} format={formatDuration} />
+            <section className="flex items-end justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <div className="font-sans text-[38px] font-semibold leading-none tracking-[-0.03em] tabular-nums">
+                  <AnimatedNumber value={day.totalMs} format={formatDuration} />
+                </div>
+                <p className="m-0 text-xs text-muted-foreground">{summary}</p>
               </div>
-              <p className="m-0 text-xs text-muted-foreground">{summary}</p>
-            </section>
-
-            <section className="flex flex-col gap-2">
-              <WeightRibbon day={day} selectedId={selected?.run.id} onSelect={setSelectedId} height={50} compact mode={settings.ribbonMode} />
-              {selected ? (
-                <div className="flex items-baseline justify-between border-y py-1.5 font-mono text-[11px] text-muted-foreground">
-                  <span className="text-foreground">{formatClock(selected.run.start)}–{formatClock(selected.run.end)} {sittingPlatformLabel(selected)}</span>
-                  <span>{selected.watchedCount} settled · {selected.fastSkips} &lt;3s</span>
+              {focus.longestMs > 0 ? (
+                <div className="flex flex-col items-end gap-0.5">
+                  <span className="text-[11px] text-muted-foreground">Longest focus</span>
+                  <span className="text-lg font-medium tabular-nums text-foreground">{formatDuration(focus.longestMs)}</span>
                 </div>
               ) : null}
             </section>
 
-            <section className="grid grid-cols-2 gap-x-6 gap-y-3 border-b pb-3 text-xs">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground">Breaks vs. pulls</span>
-                <span className="font-mono text-sm font-medium">
-                  {day.breaksCount} {day.breaksCount === 1 ? 'break' : 'breaks'} · <span className={cn(day.pullsCount > 0 && 'text-pull-watched')}>{day.pullsCount} {day.pullsCount === 1 ? 'pull' : 'pulls'}</span>
-                </span>
+            <section className="overflow-hidden rounded-[10px] border bg-card/35">
+              <div className="p-2.5">
+                <WeightRibbon
+                  day={day}
+                  selectedId={selected?.run.id}
+                  onSelect={setSelectedId}
+                  height={46}
+                  compact
+                  mode={settings.ribbonMode}
+                  focusStretches={focus.stretches}
+                />
               </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground">Settled vs. &lt;3s skips</span>
-                <span className="font-mono text-sm font-medium">
-                  {day.watchedCount} settled · {day.fastSkips} &lt;3s{day.longestBlur >= 5 ? ` (${day.longestBlur} in a row)` : ''}
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground">Rebounds (≤15m)</span>
-                <span className="font-mono text-sm font-medium">
-                  {day.returns15 === 0 ? 'None' : `${day.returns15}${day.returns5 > 0 ? ` (${day.returns5} ≤5m)` : ''}`}
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground">Last reel</span>
-                <span className={cn('font-mono text-sm font-medium', spillMin > 0 && 'text-bedtime')}>
-                  {day.lastReelEnd !== undefined ? formatClock(day.lastReelEnd) : '—'}
-                  {spillMin > 0 ? ` (+${spillMin}m past ${windDownLabel})` : ''}
-                </span>
+              {selected ? (
+                <div className="flex items-baseline justify-between border-t bg-accent/25 px-3 py-1.5 text-[11px] text-muted-foreground">
+                  <span className="font-mono text-foreground">{formatClock(selected.run.start)}–{formatClock(selected.run.end)} {sittingPlatformLabel(selected)}</span>
+                  <span className="tabular-nums">{selected.watchedCount} watched · {selected.fastSkips} skipped</span>
+                </div>
+              ) : null}
+            </section>
+
+            <section className="flex items-center justify-between gap-3 border-b pb-2.5 text-xs">
+              <span className="text-muted-foreground">
+                Returns ≤15m: <strong className="tabular-nums text-foreground">{day.returns15}</strong>
+              </span>
+              <span className={cn('font-mono', spillMin > 0 ? 'text-bedtime' : 'text-muted-foreground')}>
+                {day.lastReelEnd !== undefined ? `Last ${formatClock(day.lastReelEnd)}` : 'No reels'}
+                {spillMin > 0 ? ` (+${spillMin}m past ${windDownLabel})` : ''}
+              </span>
+            </section>
+
+            <section className="flex items-center justify-between gap-3 text-xs">
+              <span className="text-muted-foreground">On-page cue</span>
+              <div className="inline-flex items-center gap-0.5 rounded-md border bg-accent/65 p-0.5 text-xs">
+                {QUICK_MIRROR.map((opt) => (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    onClick={() => mirror.update({ mode: opt.mode })}
+                    aria-pressed={mirror.config.mode === opt.mode}
+                    className={cn(
+                      'h-6 cursor-pointer rounded-[4px] px-2 transition-colors motion-reduce:transition-none',
+                      mirror.config.mode === opt.mode ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </section>
 
-            <WeekMiniRibbons days={week} selectedDate={today} markers={dayMarkers.markers} height={38} />
+            <WeekMiniRibbons days={week} selectedDate={today} markers={dayMarkers.markers} height={34} />
           </>
         ) : null}
 
         {savingIssues > 0 ? <Notice kind="saving" detail={copy.savingIssues(savingIssues)} /> : null}
         {read.status === 'stale' ? <Notice kind="error" detail={read.error} onRetry={read.retry} /> : null}
+        </div>
 
         <button
           type="button"
           onClick={openApp}
-          className="mt-auto flex h-9 w-full cursor-pointer items-center justify-between border-t pt-2 text-xs font-medium text-foreground transition-opacity hover:opacity-80 motion-reduce:transition-none"
+          className="mt-auto flex h-9 w-full shrink-0 cursor-pointer items-center justify-between border-t pt-2 text-xs font-medium text-foreground transition-opacity hover:opacity-80 motion-reduce:transition-none"
         >
           <span>{copy.openApp}</span>
           <span className="font-mono text-muted-foreground">→</span>

@@ -6,11 +6,12 @@ import { copy } from '../../copy';
 import { cn } from '../../lib/cn';
 import { PlatformIcon } from '../platformMarks';
 
-export type SignalFilter = 'all' | 'pulls' | 'rebounds' | 'hops' | 'late';
+export type SignalFilter = 'all' | 'pulls' | 'hunting' | 'rebounds' | 'hops' | 'late';
 
 export interface SignalCounts {
   all: number;
   pulls: number;
+  hunting: number;
   rebounds: number;
   hops: number;
   late: number;
@@ -31,9 +32,10 @@ const CHIP_IDLE = 'border-border text-muted-foreground hover:border-border-stron
 export function SittingsFilterBar({ signalFilter, counts, platform, onSignalFilter, onPlatform }: SittingsFilterBarProps) {
   const signalChips: readonly { id: SignalFilter; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: counts.all },
-    { id: 'pulls', label: 'Deep pulls', count: counts.pulls },
-    { id: 'rebounds', label: 'Rebounds', count: counts.rebounds },
-    { id: 'hops', label: 'App hops', count: counts.hops },
+    { id: 'pulls', label: 'Long sittings', count: counts.pulls },
+    { id: 'hunting', label: 'Rapid skip', count: counts.hunting },
+    { id: 'rebounds', label: 'Returns', count: counts.rebounds },
+    { id: 'hops', label: 'App switches', count: counts.hops },
     { id: 'late', label: 'Late', count: counts.late },
   ];
 
@@ -52,7 +54,7 @@ export function SittingsFilterBar({ signalFilter, counts, platform, onSignalFilt
               className={cn(CHIP_BASE, active ? CHIP_ACTIVE : CHIP_IDLE)}
             >
               <span>{chip.label}</span>
-              <span className={cn('font-mono text-[11px]', active ? 'opacity-80' : 'text-muted-foreground')}>{chip.count}</span>
+              <span className={cn('text-[11px] tabular-nums', active ? 'opacity-80' : 'text-muted-foreground')}>{chip.count}</span>
             </button>
           );
         })}

@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 
-import { formatWindDownLabel, isPastWindDown, parseMirrorConfig } from '../../shared/mirror';
+import { formatWindDownLabel, isPastWindDown, minutesPastWindDown, parseMirrorConfig } from '../../shared/mirror';
 import { localMidnight } from '../../shared/time';
 import { buildWeekdayBaseline, personalCircadianAnchor, personalSittingThreshold, witnessedQuietCoverage } from './baselines';
 import { buildRuns } from './runs';
 import { burst, visit } from './testSupport';
-import { buildDayWeight, buildWeekWeights, groupRunsByDate, minutesPastWindDown } from './weight';
+import { buildDayWeight, buildWeekWeights, groupRunsByDate } from './weight';
 
 const TODAY = '2026-10-18';
 const WIND_DOWN = 23 * 60; // 23:00
 
-describe('Weight Canvas v3 metrics', () => {
+describe('Weight Canvas metrics', () => {
   test('splits breaks (<15m) from deep pulls (>=15m), uses canonical <3s skips, tracks blur & 23:00 spillover', () => {
     const visits = [
       // Short break at 08:15: 1 watched (30s), 2 fast skips (<3s)
@@ -27,16 +27,15 @@ describe('Weight Canvas v3 metrics', () => {
 
     expect(day.breaksCount).toBe(2);
     expect(day.pullsCount).toBe(1);
-    expect(day.pullShare).toBeGreaterThan(0.9);
+    expect(day.pullShare).toBeCloseTo(1250 / 1285, 4);
     expect(day.watchedCount).toBe(26);
     expect(day.fastSkips).toBe(3);
     expect(day.longestBlur).toBe(2);
     expect(day.returns15).toBe(1);
     expect(day.longestPull?.isDeepPull).toBe(true);
     expect(day.longestPull?.pastWindDown).toBe(true);
-    expect(day.longestPull?.windDownCutFraction).toBeGreaterThan(0);
-    expect(day.longestPull?.windDownCutFraction).toBeLessThan(1);
-    expect(minutesPastWindDown(TODAY, day.lastReelEnd!, WIND_DOWN)).toBeGreaterThanOrEqual(12);
+    expect(day.longestPull?.windDownCutFraction).toBeCloseTo(900 / 1298, 4);
+    expect(minutesPastWindDown(TODAY, day.lastReelEnd!, WIND_DOWN)).toBe(12);
   });
 
   test('DSPS wind-down supports Off (0) and after-midnight cutoffs (02:00 = 1560m) without false alarms', () => {
@@ -91,7 +90,7 @@ describe('Weight Canvas v3 metrics', () => {
     expect(baseline?.medianTotalMs).toBe(180_000);
 
     const anchor = personalCircadianAnchor(runs, TODAY);
-    expect(anchor?.sampleDays).toBeGreaterThanOrEqual(4);
+    expect(anchor?.sampleDays).toBe(6);
     expect(personalSittingThreshold(runs)).toBeUndefined();
   });
 

@@ -1,0 +1,216 @@
+// Purpose-built Behavioral BI SVG visuals (Part 1):
+// 1. Sitting Survival Curve (escape-velocity knee), 2. 7x24 Vulnerability Matrix (state-colored).
+
+import type { MatrixCell, SurvivalCurve, VulnerabilityMatrix } from '../analysis/patterns';
+import type { SittingState } from '../analysis/sittingState';
+import { formatPercent } from '../format';
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const HOURS_TICKS = [0, 6, 12, 18, 23];
+
+const STATE_FILL: Record<SittingState, string> = {
+  tunnel: 'var(--pull-watched)',
+  hunting: 'var(--hunting)',
+  fragmented: 'var(--bedtime)',
+  clean: 'var(--watched)',
+};
+
+/** Step-down Kaplan-Meier curve showing % of sittings still running past minute m. */
+export function SurvivalChart({ curve }: { curve: SurvivalCurve }) {
+  const W = 540;
+  const H = 200;
+  const pad = { left: 42, right: 16, top: 18, bottom: 28 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+  const maxMin = Math.max(1, curve.points[curve.points.length - 1]?.minute ?? 25);
+  const x = (m: number) => pad.left + (m / maxMin) * plotW;
+  const y = (share: number) => pad.top + plotH * (1 - share);
+
+  const stepPts: string[] = [];
+  curve.points.forEach((pt, idx) => {
+    const px = x(pt.minute);
+    const py = y(pt.remainingShare);
+    if (idx > 0) {
+      const prevY = y(curve.points[idx - 1]!.remainingShare);
+      stepPts.push(`${px.toFixed(1)},${prevY.toFixed(1)}`);
+    }
+    stepPts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+  });
+  const areaPts = `${x(0)},${y(0)} ${stepPts.join(' ')} ${x(maxMin)},${y(0)}`;
+
+  const medianMin = curve.points.find((p) => p.remainingShare <= 0.5)?.minute;
+  const p75Min = curve.points.find((p) => p.remainingShare <= 0.25)?.minute;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block h-auto w-full"
+        role="img"
+        aria-label={
+          curve.kneeMin !== undefined && curve.endBeforeKneeShare !== undefined && curve.tunnelAfterKneeShare !== undefined
+            ? `${formatPercent(curve.endBeforeKneeShare)} of sittings end before ${curve.kneeMin} minutes; past ${curve.kneeMin} minutes, ${formatPercent(curve.tunnelAfterKneeShare)} become deep pulls`
+            : `Sitting duration survival curve across ${curve.totalRuns} sittings`
+        }
+      >
+        {[0, 0.25, 0.5, 0.75, 1].map((tick) => (
+          <g key={tick}>
+            <line
+              x1={pad.left}
+              x2={W - pad.right}
+              y1={y(tick)}
+              y2={y(tick)}
+              stroke="var(--border)"
+              strokeDasharray={tick === 0 ? undefined : '2 4'}
+            />
+            <text x={pad.left - 8} y={y(tick) + 3.5} textAnchor="end" className="fill-muted-foreground font-mono text-[10px]">
+              {Math.round(tick * 100)}%
+            </text>
+          </g>
+        ))}
+
+        {[0, 5, 10, 15, 20, 25].filter((m) => m <= maxMin).map((m) => (
+          <text key={m} x={x(m)} y={H - 8} textAnchor="middle" className="fill-muted-foreground font-mono text-[10px]">
+            {m}m
+          </text>
+        ))}
+
+        <polygon points={areaPts} fill="var(--pull-watched)" opacity={0.12} />
+        <polyline points={stepPts.join(' ')} fill="none" stroke="var(--pull-watched)" strokeWidth={2} />
+
+        {curve.kneeMin !== undefined ? (
+          <g>
+            <line x1={x(curve.kneeMin)} x2={x(curve.kneeMin)} y1={pad.top} y2={y(0)} stroke="var(--bedtime)" strokeWidth={1.25} strokeDasharray="3 3" />
+            <text x={x(curve.kneeMin) + 5} y={pad.top + 11} className="fill-bedtime font-mono text-[10px] font-medium">
+              knee {curve.kneeMin}m
+            </text>
+          </g>
+        ) : medianMin !== undefined && medianMin > 0 ? (
+          <g>
+            <line x1={x(medianMin)} x2={x(medianMin)} y1={pad.top} y2={y(0)} stroke="var(--text-muted)" strokeWidth={1} strokeDasharray="3 3" opacity={0.65} />
+            <text x={x(medianMin) + 5} y={pad.top + 11} className="fill-muted-foreground font-mono text-[10px]">
+              median {medianMin}m
+            </text>
+          </g>
+        ) : null}
+      </svg>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+        {curve.kneeMin !== undefined && curve.tunnelAfterKneeShare !== undefined ? (
+          <span>
+            Past <strong className="text-foreground">{curve.kneeMin}m</strong> →{' '}
+            <strong className="text-pull-watched">{formatPercent(curve.tunnelAfterKneeShare)}</strong> deep pulls
+          </span>
+        ) : (
+          <span>
+            50% end by <strong className="text-foreground">{medianMin ?? 0}m</strong>
+            {p75Min !== undefined ? <> · 75% by <strong className="text-foreground">{p75Min}m</strong></> : null}
+          </span>
+        )}
+        <span>{curve.totalRuns} sittings</span>
+      </div>
+    </div>
+  );
+}
+
+/** 7x24 Weekday x Hour Vulnerability Matrix: tile size = frequency, pigment = dominant deduced state. */
+export function VulnerabilityMatrixChart({ matrix }: { matrix: VulnerabilityMatrix }) {
+  const W = 540;
+  const H = 188;
+  const pad = { left: 36, right: 8, top: 8, bottom: 24 };
+  const cellW = (W - pad.left - pad.right) / 24;
+  const cellH = (H - pad.top - pad.bottom) / 7;
+
+  const cellTitle = (c: MatrixCell) =>
+    `${WEEKDAYS[c.weekday]} ${String(c.hour).padStart(2, '0')}:00 · ${c.count} ${c.count === 1 ? 'sitting' : 'sittings'} (${c.dominant})`;
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block h-auto w-full"
+        role="img"
+        aria-label={
+          matrix.peak
+            ? `Weekday by hour vulnerability matrix. Peak window: ${WEEKDAYS[matrix.peak.weekday]} at ${String(matrix.peak.hour).padStart(2, '0')}:00 (${matrix.peak.count} sittings)`
+            : 'Weekday by hour vulnerability matrix'
+        }
+      >
+        {WEEKDAYS.map((day, row) => (
+          <text
+            key={day}
+            x={pad.left - 8}
+            y={pad.top + row * cellH + cellH / 2 + 3.5}
+            textAnchor="end"
+            className="fill-muted-foreground font-mono text-[10px]"
+          >
+            {day}
+          </text>
+        ))}
+
+        {matrix.cells.map((cell) => {
+          const cx = pad.left + cell.hour * cellW;
+          const cy = pad.top + cell.weekday * cellH;
+          if (cell.count === 0) {
+            return (
+              <rect
+                key={`${cell.weekday}-${cell.hour}`}
+                x={cx + 2}
+                y={cy + 2}
+                width={cellW - 4}
+                height={cellH - 4}
+                rx={2}
+                fill="var(--border)"
+                opacity={0.35}
+              />
+            );
+          }
+          const intensity = matrix.maxCount > 0 ? cell.count / matrix.maxCount : 0;
+          const scale = 0.45 + intensity * 0.55;
+          const rw = (cellW - 3) * scale;
+          const rh = (cellH - 3) * scale;
+          return (
+            <rect
+              key={`${cell.weekday}-${cell.hour}`}
+              x={cx + (cellW - rw) / 2}
+              y={cy + (cellH - rh) / 2}
+              width={rw}
+              height={rh}
+              rx={2.5}
+              fill={STATE_FILL[cell.dominant]}
+              opacity={0.45 + intensity * 0.55}
+            >
+              <title>{cellTitle(cell)}</title>
+            </rect>
+          );
+        })}
+
+        {HOURS_TICKS.map((h) => (
+          <text
+            key={h}
+            x={pad.left + h * cellW + cellW / 2}
+            y={H - 6}
+            textAnchor="middle"
+            className="fill-muted-foreground font-mono text-[10px]"
+          >
+            {String(h).padStart(2, '0')}
+          </text>
+        ))}
+      </svg>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3.5" aria-hidden="true">
+          <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-pull-watched" />Tunnel</span>
+          <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: 'var(--hunting)' }} />Hunting</span>
+          <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-bedtime" />Rebound</span>
+          <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-watched" />Clean</span>
+        </div>
+        {matrix.peak ? (
+          <span className="font-mono text-[11px]">
+            Peak: {WEEKDAYS[matrix.peak.weekday]} {String(matrix.peak.hour).padStart(2, '0')}:00 ({matrix.peak.count}×)
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
