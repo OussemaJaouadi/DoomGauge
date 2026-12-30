@@ -83,14 +83,23 @@ export function MirrorLab() {
   };
 
   useEffect(() => {
-    if (!pulseText || !pulseAutoHide) return;
+    if (tab !== 'doorway' || !pulseText || !pulseAutoHide) return;
     const t = setTimeout(() => {
       setPulseText(null);
       setActivePulseId(null);
       setPulseAutoHide(false);
     }, 2800);
     return () => clearTimeout(t);
-  }, [pulseText, pulseAutoHide]);
+  }, [tab, pulseText, pulseAutoHide]);
+
+  const selectMode = (next: MirrorTab) => {
+    setTab(next);
+    if (next === 'airlock') {
+      setExitNote(null);
+      setAirlockOpen(true);
+      setCountdown(3);
+    }
+  };
 
   const triggerAirlock = () => {
     setExitNote(null);
@@ -334,9 +343,10 @@ export function MirrorLab() {
 
         {/* Right: Kokonut-style catalog-numbered mode rail + live Shadow DOM inspector footer */}
         <div className="flex flex-col bg-raised">
-          <div className="flex flex-col divide-y" role="tablist" aria-label="Reel Mirror modes">
+          <div className="flex flex-col divide-y" role="region" aria-label="Reel Mirror modes">
             {MODES.map((mode) => {
               const active = tab === mode.id;
+              const panelId = `mirror-mode-${mode.id}`;
               return (
                 <div
                   key={mode.id}
@@ -347,9 +357,9 @@ export function MirrorLab() {
                 >
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setTab(mode.id)}
+                    aria-expanded={active}
+                    aria-controls={panelId}
+                    onClick={() => selectMode(mode.id)}
                     className="flex w-full cursor-pointer items-start justify-between gap-3 px-4 py-3 text-left"
                   >
                     <div className="flex items-start gap-2.5">
@@ -365,7 +375,7 @@ export function MirrorLab() {
                   </button>
 
                   {active ? (
-                    <div className="flex flex-col gap-2.5 px-4 pb-3.5 pt-0.5">
+                    <div id={panelId} className="flex flex-col gap-2.5 px-4 pb-3.5 pt-0.5">
                       {mode.id === 'doorway' ? (
                         <div className="flex flex-wrap gap-1.5">
                           {PULSE_EVENTS.map((ev) => (

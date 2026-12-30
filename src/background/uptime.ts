@@ -47,7 +47,7 @@ export function createUptime(open: OpenDatabase, now: () => number = () => Date.
     }
     await runTransaction(open, ['meta'], 'readwrite', async (transaction) => {
       transaction.objectStore('meta').put(windows, UPTIME_KEY);
-    });
+    }, 'relaxed');
   }
 
   return {

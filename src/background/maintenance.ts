@@ -109,18 +109,23 @@ export function rebuildRollups(open: OpenDatabase, fromDate: string, toDate: str
     const earliestStart = localMidnight(fromDate).getTime() - MAX_VISIT_AGE_MS;
     const latestStart = localMidnight(addDays(toDate, 1)).getTime();
     const index = transaction.objectStore('visits').index('by_startedAt');
-    const visits = await requestResult(index.getAll(IDBKeyRange.bound(earliestStart, latestStart, false, true)) as IDBRequest<StoredVisit[]>);
+    const range = IDBKeyRange.bound(earliestStart, latestStart, false, true);
     const rebuilt = new Map<string, DayRollup>();
-    for (const visit of visits) {
-      for (const delta of contributions(visit)) {
-        if (delta.date < fromDate || delta.date > toDate) {
-          continue;
+    await new Promise<void>((resolve, reject) => {
+      const req = index.openCursor(range);
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(); return; }
+        for (const delta of contributions(cursor.value as StoredVisit)) {
+          if (delta.date < fromDate || delta.date > toDate) continue;
+          const mapKey = `${delta.date}|${delta.platform}`;
+          const current = rebuilt.get(mapKey) ?? emptyRollup(delta.date, delta.platform);
+          rebuilt.set(mapKey, applyDelta(current, delta, 1));
         }
-        const mapKey = `${delta.date}|${delta.platform}`;
-        const current = rebuilt.get(mapKey) ?? emptyRollup(delta.date, delta.platform);
-        rebuilt.set(mapKey, applyDelta(current, delta, 1));
-      }
-    }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error ?? new Error('Cursor scan failed.'));
+    });
     for (const rollup of rebuilt.values()) {
       rollups.put(rollup);
     }

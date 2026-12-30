@@ -117,6 +117,7 @@ export function CopyButton({
 export interface DetentOption<T extends number> {
   value: T;
   label: string;
+  shortLabel?: string;
 }
 
 /** Tactile detent rail with generous horizontal padding so edge ticks ("Off" / "04:00") never clip. */
@@ -188,7 +189,7 @@ export function SliderDetents<T extends number>({
                   )}
                 >
                   <span className="hidden sm:inline">{opt.label}</span>
-                  <span className="sm:hidden">{opt.label === 'Off' ? 'Off' : opt.label.slice(0, 2)}</span>
+                  <span className="sm:hidden">{opt.shortLabel ?? (opt.label === 'Off' ? 'Off' : opt.label.slice(0, 2))}</span>
                 </span>
               </span>
             );

@@ -111,3 +111,31 @@ export function useStoreStats(): { stats?: StoreStats; refresh: () => void } {
   }, [refresh]);
   return { stats, refresh };
 }
+
+const HOST_ORIGINS = [
+  'https://www.youtube.com/*',
+  'https://www.instagram.com/*',
+  'https://www.facebook.com/*',
+];
+
+/** Firefox MV3 requires explicit user opt-in for host_permissions after install. */
+export function useHostAccess(): { granted: boolean; request: () => void } {
+  const [granted, setGranted] = useState(true);
+  useEffect(() => {
+    if (typeof chrome === 'undefined' || !chrome.permissions?.contains) return;
+    let cancelled = false;
+    void chrome.permissions.contains({ origins: HOST_ORIGINS }).then(
+      (ok) => { if (!cancelled) setGranted(ok); },
+      () => undefined,
+    );
+    return () => { cancelled = true; };
+  }, []);
+  const request = useCallback(() => {
+    if (typeof chrome === 'undefined' || !chrome.permissions?.request) return;
+    void chrome.permissions.request({ origins: HOST_ORIGINS }).then(
+      (ok) => { if (ok) setGranted(true); },
+      () => undefined,
+    );
+  }, []);
+  return { granted, request };
+}

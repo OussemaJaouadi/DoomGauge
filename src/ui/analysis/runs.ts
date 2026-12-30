@@ -94,7 +94,16 @@ function finishRun(visits: Visit[]): Run {
 
 /** Chains visits into runs, oldest first. Rebound and same-day gap are filled against the next run. */
 export function buildRuns(visits: Visit[], gapMs = RUN_GAP_MS): Run[] {
-  const ordered = [...visits].sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1));
+  let sorted = true;
+  for (let i = 1; i < visits.length; i += 1) {
+    const prev = visits[i - 1]!;
+    const cur = visits[i]!;
+    if (prev.startedAt > cur.startedAt || (prev.startedAt === cur.startedAt && prev.id > cur.id)) {
+      sorted = false;
+      break;
+    }
+  }
+  const ordered = sorted ? visits : [...visits].sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1));
   const runs: Run[] = [];
   let current: Visit[] = [];
   let currentEnd = -Infinity;

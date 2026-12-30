@@ -68,10 +68,15 @@ function collectorSender(sender: chrome.runtime.MessageSender, extensionId: stri
   if (sender.id !== extensionId) return undefined;
   const tabId = sender.tab?.id;
   const frameOk = sender.frameId === 0 && Number.isInteger(tabId) && (tabId as number) >= 0;
-  if (!frameOk || typeof sender.documentId !== 'string' || sender.documentId.length === 0) return undefined;
+  if (!frameOk) return undefined;
+  if (sender.documentId !== undefined && (typeof sender.documentId !== 'string' || sender.documentId.length === 0)) {
+    return undefined;
+  }
   const platform = platformForUrl(sender.url);
-  if (!platform || sender.origin !== platformOrigin(platform)) return undefined;
-  return { tabId: tabId as number, documentId: sender.documentId, platform };
+  if (!platform) return undefined;
+  if (sender.origin !== undefined && sender.origin !== platformOrigin(platform)) return undefined;
+  const documentId = sender.documentId ?? `tab:${tabId}:${platform}`;
+  return { tabId: tabId as number, documentId, platform };
 }
 
 function isExtensionPage(sender: chrome.runtime.MessageSender, extensionId: string, extensionOrigin: string): boolean {
@@ -165,7 +170,7 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
       window = { fromMs: localMidnight(request.fromDate).getTime(), toMs: localMidnight(addDays(request.toDate, 1)).getTime() };
     }
     const visits = await readVisits(deps.open, request.after, VISITS_PAGE_SIZE, window);
-    return { ok: true, visits };
+    return { ok: true, visits, savingIssues };
   }
 
   async function uptime(message: unknown, sender: chrome.runtime.MessageSender): Promise<Response> {

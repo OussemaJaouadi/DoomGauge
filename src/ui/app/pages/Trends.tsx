@@ -80,7 +80,7 @@ export function TrendsPage({ visits, runs: prebuiltRuns, runsByDate: prebuiltByD
       skipShare: watched + fastSkips > 0 ? fastSkips / (watched + fastSkips) : 0,
       rebounds15,
       survival: buildSurvivalCurve(runs, pullThresholdMs),
-      matrix: buildVulnerabilityMatrix(runs, config.windDownMinutes, pullThresholdMs),
+      matrix: buildVulnerabilityMatrix(runs, config.windDownMinutes, pullThresholdMs, dayWeights),
       flow: buildPlatformFlow(runs, pullThresholdMs),
       tax: buildNextDayTax(byDate, config.windDownMinutes, pullThresholdMs, dayWeights),
       drift: edgeDrift(inWindow),

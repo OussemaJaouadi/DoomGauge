@@ -17,7 +17,6 @@ import { cn } from './lib/cn';
 import { MotionProvider } from './motion';
 import { Notice } from './Notice';
 import { useTheme } from './ThemeSwitch';
-import { useActivity } from './useActivity';
 import { useVisits } from './useVisits';
 import { SettingsPage } from './app/pages/Settings';
 import { SittingsPage } from './app/pages/Sittings';
@@ -25,7 +24,7 @@ import { TodayPage } from './app/pages/Today';
 import { TrendsPage } from './app/pages/Trends';
 import { buildHash, navigate, PAGES, useRoute, type Page } from './app/router';
 import { useAppKeyboard } from './app/useKeyboard';
-import { useDayMarkers, useMirrorConfig, useSettings, useStoreStats } from './app/useSettings';
+import { useDayMarkers, useHostAccess, useMirrorConfig, useSettings, useStoreStats } from './app/useSettings';
 
 const NAV_ITEMS: Record<Page, { label: string; icon: string }> = {
   today: { label: 'Today', icon: 'M8 4v4l2.5 1.5M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z' },
@@ -44,13 +43,13 @@ export function App() {
   const [showShortcuts, setShowShortcuts] = useState(false);
 
   const route = useRoute(settings.openOn);
-  const today = localDateKey(Date.now());
+  const [today] = useState(() => localDateKey(Date.now()));
   const anchorDate = route.date && route.date <= today ? route.date : today;
   const fetchRange = useMemo(() => ({ fromDate: addDays(anchorDate, -89), toDate: anchorDate }), [anchorDate]);
 
   const read = useVisits(fetchRange, anchorDate === today);
-  const todayActivity = useActivity({ fromDate: today, toDate: today });
-  const savingIssues = todayActivity.data?.savingIssues ?? 0;
+  const hostAccess = useHostAccess();
+  const savingIssues = read.savingIssues;
 
   const allRuns = useMemo(() => (read.visits ? buildRuns(read.visits, mirror.config.sessionGapMs) : []), [read.visits, mirror.config.sessionGapMs]);
   const runsByDate = useMemo(() => groupRunsByDate(allRuns), [allRuns]);
@@ -80,7 +79,8 @@ export function App() {
   const stepSitting = useCallback((delta: -1 | 1) => {
     if (route.page !== 'today' || dayWeight.sittings.length === 0) return;
     const ids = dayWeight.sittings.map((s) => s.run.id);
-    const currentId = selectedSittingId ?? dayWeight.longestPull?.run.id ?? ids[ids.length - 1]!;
+    const validSelected = selectedSittingId && ids.includes(selectedSittingId) ? selectedSittingId : undefined;
+    const currentId = validSelected ?? dayWeight.longestPull?.run.id ?? ids[ids.length - 1]!;
     const idx = Math.max(0, ids.indexOf(currentId));
     setSelectedSittingId(ids[Math.max(0, Math.min(ids.length - 1, idx + delta))]);
   }, [route.page, dayWeight, selectedSittingId]);
@@ -166,6 +166,12 @@ export function App() {
             ) : null}
             {read.status === 'error' || read.status === 'stale' ? <Notice kind="error" detail={read.error} onRetry={read.retry} /> : null}
             {savingIssues > 0 ? <Notice kind="saving" detail={copy.savingIssues(savingIssues)} /> : null}
+            {!hostAccess.granted ? (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-bedtime/40 bg-bedtime/5 px-4 py-2.5 text-xs">
+                <span>Site access for YouTube, Instagram, and Facebook is off in this browser.</span>
+                <button type="button" onClick={() => void hostAccess.request()} className="cursor-pointer rounded-md bg-foreground px-3 py-1 font-medium text-background">Allow site access</button>
+              </div>
+            ) : null}
 
             {read.visits ? (
               <>

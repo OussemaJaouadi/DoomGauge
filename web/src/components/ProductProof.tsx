@@ -157,8 +157,17 @@ export function ProductProof({ theme }: { theme: 'light' | 'dark' }) {
                       style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
                       className="pointer-events-none absolute inset-0 block h-full w-full select-none object-cover"
                     />
+                    <input
+                      type="range"
+                      min={10}
+                      max={90}
+                      value={splitPct}
+                      onChange={(e) => setSplitPct(Number(e.target.value))}
+                      aria-label="Drag to compare Daylight and Dark extension themes"
+                      className="peer absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
+                    />
                     <div
-                      className="pointer-events-none absolute inset-y-0 z-10 w-[2px] -translate-x-1/2 bg-foreground shadow-[0_0_0_1px_rgba(255,255,255,0.45)]"
+                      className="pointer-events-none absolute inset-y-0 z-10 w-[2px] -translate-x-1/2 bg-foreground shadow-[0_0_0_1px_rgba(255,255,255,0.45)] peer-focus-visible:[&>span]:ring-2 peer-focus-visible:[&>span]:ring-foreground peer-focus-visible:[&>span]:ring-offset-2"
                       style={{ left: `${splitPct}%` }}
                       aria-hidden="true"
                     >
@@ -172,15 +181,6 @@ export function ProductProof({ theme }: { theme: 'light' | 'dark' }) {
                     <span className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-full border border-white/15 bg-black/75 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
                       Dark
                     </span>
-                    <input
-                      type="range"
-                      min={10}
-                      max={90}
-                      value={splitPct}
-                      onChange={(e) => setSplitPct(Number(e.target.value))}
-                      aria-label="Drag to compare Daylight and Dark extension themes"
-                      className="absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
-                    />
                   </>
                 ) : (
                   <img

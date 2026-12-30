@@ -30,7 +30,7 @@ function formatCompactMin(ms: number): string {
 export function WeekMiniRibbons({ days, selectedDate, markers, onSelectDate, height = 84 }: WeekMiniRibbonsProps) {
   const maxMs = Math.max(1, ...days.map((day) => day.totalMs));
   const activeTotals = days.map((d) => d.totalMs).filter((ms) => ms > 0);
-  const refMedian = median(activeTotals);
+  const refMedian = activeTotals.length >= 2 ? median(activeTotals) : undefined;
   const medianPct = refMedian !== undefined && maxMs > 0 ? Math.min(96, Math.max(6, (refMedian / maxMs) * 100)) : undefined;
 
   return (

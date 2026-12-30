@@ -79,7 +79,7 @@ export type Request =
 export interface SaveAck { ok: true; focused: boolean; revision: number; sitting?: LiveSittingSnapshot; }
 export interface FocusAck { ok: true; focused: boolean; sitting?: LiveSittingSnapshot; }
 export interface QueryResult { ok: true; days: DayRollup[]; savingIssues: number; readAt: number; }
-export interface VisitsPage { ok: true; visits: Visit[]; }
+export interface VisitsPage { ok: true; visits: Visit[]; savingIssues?: number; }
 export interface Failure { ok: false; code: FailureCode; message?: string; }
 export interface UptimeResult { ok: true; windows: UptimeWindow[]; }
 export interface MirrorResult { ok: true; config: MirrorConfig; }

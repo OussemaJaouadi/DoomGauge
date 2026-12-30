@@ -126,6 +126,7 @@ export async function runTransaction<T>(
   stores: string[],
   mode: IDBTransactionMode,
   run: (transaction: IDBTransaction) => Promise<T>,
+  durability: IDBTransactionDurability = 'strict',
 ): Promise<T> {
   let database: IDBDatabase;
   try {
@@ -133,7 +134,7 @@ export async function runTransaction<T>(
   } catch (cause) {
     throw new StorageError('Local database unavailable.', { cause });
   }
-  const options = mode === 'readwrite' ? { durability: 'strict' as const } : undefined;
+  const options = mode === 'readwrite' ? { durability } : undefined;
   let transaction: IDBTransaction;
   try {
     transaction = database.transaction(stores, mode, options);

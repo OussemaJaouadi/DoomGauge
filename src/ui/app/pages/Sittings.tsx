@@ -79,6 +79,10 @@ export function SittingsPage({ runsByDate, anchorDate, rangeKind, platform, wind
     late: platformSittings.filter((s) => s.pastWindDown).length,
   }), [platformSittings]);
 
+  useEffect(() => {
+    if (signalFilter !== 'all' && counts[signalFilter] === 0) setSignalFilter('all');
+  }, [signalFilter, counts]);
+
   const sittings = useMemo(
     () => (signalFilter === 'all' ? platformSittings : platformSittings.filter((s) => matchesSignal(s, signalFilter))),
     [platformSittings, signalFilter],
@@ -136,17 +140,20 @@ export function SittingsPage({ runsByDate, anchorDate, rangeKind, platform, wind
           </div>
 
           {sittings.length === 0 ? (
-            <p className="px-4 py-10 text-center text-sm text-muted-foreground">No sittings match. Clear filters to see all.</p>
+            <div className="flex flex-col items-center gap-2.5 px-4 py-10 text-center text-sm text-muted-foreground">
+              <span>{isFiltered ? 'No sittings match these filters.' : 'No sittings recorded in this window.'}</span>
+              {isFiltered ? (
+                <button type="button" onClick={() => { setSignalFilter('all'); onPlatform(undefined); }} className="h-7 cursor-pointer rounded-md border bg-background px-3 text-xs font-medium text-foreground hover:bg-accent">
+                  Clear filters
+                </button>
+              ) : null}
+            </div>
           ) : (
-            <div className="flex flex-col">
+            <div className="overflow-x-auto">
+            <div className="flex min-w-[740px] flex-col">
               <div className="grid grid-cols-[112px_68px_68px_64px_64px_1fr_196px] gap-x-4 border-b bg-accent/40 px-4 py-2 text-xs font-medium text-muted-foreground">
-                <span>Window</span>
-                <span>App</span>
-                <span className="text-right">Active</span>
-                <span className="text-right">Watched</span>
-                <span className="text-right" title="Skipped under 3 seconds">Skipped</span>
-                <span>Sequence</span>
-                <span className="text-right">Signals</span>
+                <span>Window</span><span>App</span><span className="text-right">Active</span><span className="text-right">Watched</span>
+                <span className="text-right" title="Skipped under 3 seconds">Skipped</span><span>Sequence</span><span className="text-right">Signals</span>
               </div>
               {visible.map((sitting, index) => {
                 const expanded = expandedId === sitting.run.id;
@@ -202,6 +209,7 @@ export function SittingsPage({ runsByDate, anchorDate, rangeKind, platform, wind
                   <button type="button" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} className="cursor-pointer disabled:opacity-40">Next →</button>
                 </div>
               ) : null}
+            </div>
             </div>
           )}
         </div>

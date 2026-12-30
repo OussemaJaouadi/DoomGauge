@@ -135,7 +135,10 @@ export default defineBackground(() => {
     });
   }
 
-  run('alarm setup', () => chrome.alarms.create(SWEEP_ALARM, { periodInMinutes: 5 }));
+  run('alarm setup', async () => {
+    const existing = await chrome.alarms.get(SWEEP_ALARM);
+    if (!existing) await chrome.alarms.create(SWEEP_ALARM, { periodInMinutes: 5 });
+  });
   uptime.tick();
   run('startup sweep', () => sweepStaleOpenVisits(database.open, Date.now()).then(broadcaster.notify));
   run('startup cue', () => refreshToolbarCue(database.open, false));

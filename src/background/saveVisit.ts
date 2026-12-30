@@ -98,6 +98,7 @@ export function saveVisit(open: OpenDatabase, input: SaveInput): Promise<SaveOut
     documentId: input.documentId,
     receivedAt: input.now,
   };
+  const durability: IDBTransactionDurability = input.visit.status === 'open' ? 'relaxed' : 'strict';
   return runTransaction(open, ['visits', 'rollups'], 'readwrite', async (transaction) => {
     const visits = transaction.objectStore('visits');
     const previous = await requestResult(visits.get(next.id) as IDBRequest<StoredVisit | undefined>);
@@ -110,5 +111,5 @@ export function saveVisit(open: OpenDatabase, input: SaveInput): Promise<SaveOut
     }
     const dates = await writeVisitChange(transaction, previous, next);
     return { ok: true, stored: true, dates };
-  });
+  }, durability);
 }

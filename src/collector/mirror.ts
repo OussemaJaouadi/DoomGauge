@@ -40,6 +40,9 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
   let edgeEl: HTMLDivElement | undefined;
   let airlockEl: HTMLDivElement | undefined;
   let keepBtn: HTMLButtonElement | undefined;
+  let bigEl: HTMLParagraphElement | undefined;
+  let clockEl: HTMLSpanElement | undefined;
+  let subEl: HTMLParagraphElement | undefined;
   let hiddenPillSitting = -1;
   let lastSitting = -1;
   let lastHops = 0;
@@ -71,7 +74,7 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
 
   function dismissAirlock(activeMs: number): void {
     airlockVisible = false;
-    airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined;
+    airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined; bigEl = undefined; clockEl = undefined; subEl = undefined;
     nextAirlockMs = activeMs + AIRLOCK_REARM_MS;
     windDownDismissedSitting = lastSitting;
   }
@@ -86,7 +89,7 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
     pillEl?.remove(); pillEl = undefined;
     pulseEl?.remove(); pulseEl = undefined;
     edgeEl?.remove(); edgeEl = undefined;
-    airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined;
+    airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined; bigEl = undefined; clockEl = undefined; subEl = undefined;
     airlockVisible = false;
     host?.remove(); host = undefined; shadow = undefined;
   }
@@ -152,39 +155,36 @@ export function createReelMirror(doc: Document, win: Window, onLeave: (exitMode:
     const timeHit = config.airlockMinutes > 0 && state.activeMs >= nextAirlockMs;
     const lateHit = config.airlockAtWindDown && late && state.activeMs >= WIND_DOWN_GRACE_MS && windDownDismissedSitting !== state.sittingId;
     if (!airlockVisible && state.onReel && (timeHit || lateHit)) { airlockVisible = true; airlockOpenedAt = state.nowMs; }
-    if (!airlockVisible || !state.onReel) { airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined; return; }
+    if (!airlockVisible || !state.onReel) { airlockEl?.remove(); airlockEl = undefined; keepBtn = undefined; bigEl = undefined; clockEl = undefined; subEl = undefined; return; }
     if (!ensureMounted() || !shadow) return;
     if (!airlockEl) {
       airlockEl = doc.createElement('div'); airlockEl.setAttribute('role', 'status');
       const top = doc.createElement('div'); top.className = 'dg-top';
-      const big = doc.createElement('p'); big.className = 'dg-big';
-      const clock = doc.createElement('span'); clock.className = 'dg-clock';
+      bigEl = doc.createElement('p'); bigEl.className = 'dg-big';
+      clockEl = doc.createElement('span'); clockEl.className = 'dg-clock';
       const x = doc.createElement('button'); x.type = 'button'; x.className = 'dg-x'; x.textContent = '×'; x.title = 'Dismiss (Esc)'; x.setAttribute('aria-label', 'Dismiss airlock');
       x.addEventListener('click', (e) => { e?.stopPropagation?.(); dismissAirlock(lastActiveMs); });
-      top.append(big, clock, x);
-      const sub = doc.createElement('p'); sub.className = 'dg-sub';
+      top.append(bigEl, clockEl, x);
+      subEl = doc.createElement('p'); subEl.className = 'dg-sub';
       const actions = doc.createElement('div'); actions.className = 'dg-actions';
       const leave = doc.createElement('button'); leave.type = 'button'; leave.className = 'dg-btn primary'; leave.textContent = 'Step out';
       leave.addEventListener('click', (e) => { e?.stopPropagation?.(); dismissAirlock(lastActiveMs); onLeave(config.exitMode); });
       keepBtn = doc.createElement('button'); keepBtn.type = 'button'; keepBtn.className = 'dg-btn secondary';
       keepBtn.addEventListener('click', (e) => { e?.stopPropagation?.(); dismissAirlock(lastActiveMs); });
       actions.append(leave, keepBtn);
-      airlockEl.append(top, sub, actions);
+      airlockEl.append(top, subEl, actions);
       shadow.appendChild(airlockEl);
     }
     airlockEl.className = late ? 'dg-airlock late' : 'dg-airlock';
     const remSec = Math.max(0, Math.ceil((AIRLOCK_BEAT_MS - (state.nowMs - airlockOpenedAt)) / 1000));
     if (keepBtn) { keepBtn.disabled = remSec > 0; keepBtn.textContent = remSec > 0 ? `Keep watching (${remSec}s)` : 'Keep watching'; }
-    const big = airlockEl.querySelector('.dg-big');
-    const clock = airlockEl.querySelector('.dg-clock');
-    const sub = airlockEl.querySelector('.dg-sub');
-    if (big) big.textContent = formatMirrorShort(state.activeMs);
-    if (clock) clock.textContent = `${formatMirrorNow(state.nowMs)} now`;
-    if (sub) {
+    if (bigEl) bigEl.textContent = formatMirrorShort(state.activeMs);
+    if (clockEl) clockEl.textContent = `${formatMirrorNow(state.nowMs)} now`;
+    if (subEl) {
       const hops = state.hops > 0 ? ` · ${state.hops + 1} apps` : '';
-      sub.textContent = late
-        ? `${state.reels} reels (${state.fastSkips} fast skips <3s${hops}), past wind-down.`
-        : `${state.reels} reels (${state.fastSkips} fast skips <3s${hops}).`;
+      subEl.textContent = late
+        ? `${state.reels} reels (${state.fastSkips} skipped <3s${hops}), past wind-down.`
+        : `${state.reels} reels (${state.fastSkips} skipped <3s${hops}).`;
     }
   }
 

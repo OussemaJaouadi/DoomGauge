@@ -3,22 +3,144 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.spec/**'
+      - '.agents/**'
+      - 'LICENSE'
   pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.spec/**'
+      - '.agents/**'
+      - 'LICENSE'
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: Test (${{ matrix.os }})
+  changes:
+    name: Detect Changed Scopes
+    runs-on: ubuntu-latest
+    outputs:
+      ext: ${{ steps.filter.outputs.ext }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+            HEAD="${{ github.sha }}"
+          fi
+
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "ext=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          FILES=$(git diff --name-only "$BASE" "$HEAD")
+          echo "Changed files:"
+          echo "$FILES"
+
+          EXT=false
+          WEB=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              src/*|public/*|wxt.config.ts|package.json|bun.lock|tsconfig.json|bunfig.toml|.github/workflows/ci.yml)
+                EXT=true
+                ;;
+            esac
+            case "$f" in
+              web/*|.github/workflows/ci.yml)
+                WEB=true
+                ;;
+            esac
+          done <<< "$FILES"
+
+          echo "ext=$EXT" >> "$GITHUB_OUTPUT"
+          echo "web=$WEB" >> "$GITHUB_OUTPUT"
+
+  ext-check:
+    name: Extension Check (Linux)
+    needs: [changes]
+    if: needs.changes.outputs.ext == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - name: Run unit & boundary tests (JUnit)
+        run: bun test --reporter=junit --reporter-outfile=junit.xml
+      - name: Smoke-build Chrome & Firefox MV3 + verify manifest permissions
+        run: |
+          bun run build
+          bun run build:firefox
+          bun -e '
+            const m = await Bun.file(".output/chrome-mv3/manifest.json").json();
+            if (JSON.stringify(m.permissions) !== JSON.stringify(["alarms"])) {
+              throw new Error(`Unexpected permissions: ${JSON.stringify(m.permissions)}`);
+            }
+          '
+      - name: Publish test & build summary
+        if: always()
+        run: |
+          bun -e '
+            import { existsSync, readFileSync, appendFileSync } from "node:fs";
+            const out = process.env.GITHUB_STEP_SUMMARY;
+            if (!out) process.exit(0);
+            const lines = ["### Extension Check"];
+            if (existsSync("junit.xml")) {
+              const xml = readFileSync("junit.xml", "utf8");
+              const m = xml.match(/tests="(\d+)"[^>]*assertions="(\d+)"[^>]*failures="(\d+)"[^>]*errors="(\d+)"[^>]*time="([^"]+)"/);
+              if (m) {
+                lines.push(`- **Tests:** ${m[1]} run · ${m[2]} assertions · ${m[3]} failures · ${m[4]} errors (${m[5]}s)`);
+              }
+            }
+            if (existsSync(".output/chrome-mv3/manifest.json")) {
+              const mf = JSON.parse(readFileSync(".output/chrome-mv3/manifest.json", "utf8"));
+              lines.push(`- **Manifest permissions:** \`${JSON.stringify(mf.permissions)}\` (${mf.host_permissions.length} hosts)`);
+            }
+            appendFileSync(out, lines.join("\n") + "\n");
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ext-junit-report
+          path: junit.xml
+          retention-days: 14
+          if-no-files-found: ignore
+
+  ext-cross-os:
+    name: Extension Cross-OS (${{ matrix.os }})
+    needs: [changes, ext-check]
+    if: >-
+      needs.changes.outputs.ext == 'true' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       contains(github.event.pull_request.labels.*.name, 'cross-os'))
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -29,8 +151,10 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
 
-  web:
-    name: Landing Page Build
+  web-check:
+    name: Landing Page Check
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -43,32 +167,62 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run build
+      - name: Publish web summary
+        if: success()
+        run: |
+          echo "### Landing Page Build" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Typecheck & static prerender passed (\`web/\`)" >> "$GITHUB_STEP_SUMMARY"
 
-  build-browsers:
-    name: Build Browser Packages (OS-independent)
+  package-browsers:
+    name: Package Browser Zips (main)
+    needs: [changes, ext-check, ext-cross-os]
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.ext == 'true'
     runs-on: ubuntu-latest
-    needs: [test]
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
-      - name: Build and zip Chrome, Firefox, Edge, and Safari targets
+      - name: Build and zip all 4 browser targets
         run: |
           bun run zip:all
           mkdir -p dist-packages
-          cp .output/doomgauge-*-chrome.zip dist-packages/
-          cp .output/doomgauge-*-edge.zip dist-packages/
-          cp .output/doomgauge-*-firefox.zip dist-packages/
-          cp .output/doomgauge-*-safari.zip dist-packages/
-          for f in dist-packages/doomgauge-*-firefox.zip; do
-            cp "$f" "${f%.zip}.xpi"
-          done
+          cp .output/doomgauge-*-chrome.zip dist-packages/doomgauge-chrome.zip
+          cp .output/doomgauge-*-edge.zip dist-packages/doomgauge-edge.zip
+          cp .output/doomgauge-*-firefox.zip dist-packages/doomgauge-firefox.zip
+          cp .output/doomgauge-*-firefox.zip dist-packages/doomgauge-firefox.xpi
+          cp .output/doomgauge-*-safari.zip dist-packages/doomgauge-safari.zip
           (cd dist-packages && sha256sum * > SHA256SUMS.txt)
-          ls -lh dist-packages
+          {
+            echo "### Browser Packages"
+            echo ""
+            echo '```'
+            ls -lh dist-packages
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: doomgauge-browser-packages
           path: dist-packages/*
-          retention-days: 30
+          retention-days: 14
+
+  # Single stable required check for GitHub Branch Protection on `main`.
+  ci-gate:
+    name: CI Gate
+    needs: [changes, ext-check, web-check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all triggered checks succeeded
+        run: |
+          for result in "${{ needs.changes.result }}" "${{ needs.ext-check.result }}" "${{ needs.web-check.result }}"; do
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "A required CI job failed or was cancelled ($result)."
+              exit 1
+            fi
+          done
+          echo "All triggered CI checks passed."

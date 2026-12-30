@@ -64,7 +64,7 @@ describe('sender checks', () => {
     ['another extension', { id: 'other' }],
     ['no tab', { tab: undefined }],
     ['child frame', { frameId: 1 }],
-    ['missing documentId', { documentId: undefined }],
+    ['empty documentId', { documentId: '' }],
     ['unsupported host', { url: 'https://m.youtube.com/shorts/abc', origin: 'https://m.youtube.com' }],
     ['origin mismatch', { origin: 'https://www.instagram.com' }],
     ['http', { url: 'http://www.youtube.com/shorts/abc', origin: 'http://www.youtube.com' }],
@@ -78,6 +78,14 @@ describe('sender checks', () => {
       expect(await readAll(database.open, 'visits')).toEqual([]);
     });
   }
+
+  test('accepts Firefox/Safari MV3 collectors that omit documentId and origin', async () => {
+    const { handler, database } = setup();
+    const response = await handler.handle(save(visitFixture()), collector({ documentId: undefined, origin: undefined }));
+    expect(response).toMatchObject({ ok: true, focused: true });
+    const [stored] = await readAll<StoredVisit>(database.open, 'visits');
+    expect(stored?.documentId).toBe('tab:7:youtube');
+  });
 
   test('rejects a visit claiming a platform other than the sender host', async () => {
     const { handler, database } = setup();
@@ -214,7 +222,7 @@ describe('visits:query', () => {
     expect('documentId' in visits[0]!).toBe(false);
     expect('receivedAt' in visits[0]!).toBe(false);
     const after = { startedAt: visits[0]!.startedAt, id: visits[0]!.id };
-    expect(await handler.handle({ type: 'visits:query', after }, page())).toEqual({ ok: true, visits: [] });
+    expect(await handler.handle({ type: 'visits:query', after }, page())).toEqual({ ok: true, visits: [], savingIssues: 0 });
   });
 
   test('a date range keeps visits that started inside it and rejects an oversized one', async () => {
@@ -223,7 +231,7 @@ describe('visits:query', () => {
     const inside = await handler.handle({ type: 'visits:query', fromDate: '2026-10-18', toDate: '2026-10-18' }, page());
     expect((inside as { visits: Visit[] }).visits).toHaveLength(1);
     const outside = await handler.handle({ type: 'visits:query', fromDate: '2026-10-19', toDate: '2026-10-20' }, page());
-    expect(outside).toEqual({ ok: true, visits: [] });
+    expect(outside).toEqual({ ok: true, visits: [], savingIssues: 0 });
     const tooWide = await handler.handle({ type: 'visits:query', fromDate: '2025-01-01', toDate: '2026-10-18' }, page());
     expect(tooWide).toMatchObject({ ok: false, code: 'invalid-request' });
   });

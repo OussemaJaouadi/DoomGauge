@@ -16,10 +16,10 @@ interface SittingDetailProps {
 }
 
 const STATE_LABEL = {
-  tunnel: 'Gravity tunnel',
-  hunting: 'Dopamine hunting',
-  fragmented: 'Rebound stutter',
-  clean: 'Clean break',
+  tunnel: 'Long sitting',
+  hunting: 'Rapid skipping',
+  fragmented: 'Quick return',
+  clean: 'Short break',
 } as const;
 
 const END_CAUSE_LABEL: Record<EndCause, string> = {
@@ -43,11 +43,11 @@ function triggerSummary(sitting: SittingWeight): string {
 
 function insideSummary(sitting: SittingWeight): string {
   const parts: string[] = [
-    `${sitting.watchedCount} settled, ${sitting.fastSkips} skips <3s`,
+    `${sitting.watchedCount} watched, ${sitting.fastSkips} skipped (<3s)`,
   ];
   if (sitting.longestBlur >= 5) parts.push(`${sitting.longestBlur} skips in a row`);
   if (sitting.mutedShare >= 0.4) parts.push(`${formatPercent(sitting.mutedShare)} muted`);
-  if (sitting.run.hops.length > 0) parts.push(`${sitting.run.hops.length} app ${sitting.run.hops.length === 1 ? 'hop' : 'hops'}`);
+  if (sitting.run.hops.length > 0) parts.push(`${sitting.run.hops.length} app ${sitting.run.hops.length === 1 ? 'switch' : 'switches'}`);
   if (sitting.loopCount > 0) parts.push(`${sitting.loopCount} looped`);
   return parts.join(' · ');
 }
@@ -64,8 +64,23 @@ function exitSummary(sitting: SittingWeight): string {
 
 export function SittingDetail({ sitting, onDelete }: SittingDetailProps) {
   const [showRaw, setShowRaw] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | undefined>(undefined);
   const state = classifySittingState(sitting);
+  const visibleVisits = showAll ? sitting.run.visits : sitting.run.visits.slice(0, 60);
+
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
+    setDeleteError(undefined);
+    try {
+      await onDelete(sitting.run.visits.map((v) => v.id));
+    } catch (cause: unknown) {
+      setDeleteError(cause instanceof Error ? cause.message : 'Could not delete sitting.');
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-3 border-t border-dashed bg-surface/35 px-4 py-3.5">
@@ -98,12 +113,18 @@ export function SittingDetail({ sitting, onDelete }: SittingDetailProps) {
           <span className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => void onDelete(sitting.run.visits.map((v) => v.id))}
-              className="cursor-pointer border-b border-bedtime text-bedtime"
+              disabled={deleting}
+              onClick={() => void handleConfirmDelete()}
+              className="cursor-pointer border-b border-bedtime text-bedtime disabled:cursor-default disabled:opacity-50"
             >
-              Confirm delete ({sitting.run.visits.length})
+              {deleting ? 'Deleting…' : `Confirm delete (${sitting.run.visits.length})`}
             </button>
-            <button type="button" onClick={() => setConfirming(false)} className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => { setConfirming(false); setDeleteError(undefined); }}
+              className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 motion-reduce:transition-none"
+            >
               Cancel
             </button>
           </span>
@@ -114,9 +135,11 @@ export function SittingDetail({ sitting, onDelete }: SittingDetailProps) {
         )}
       </div>
 
+      {deleteError ? <p className="m-0 font-mono text-xs text-bedtime">{deleteError}</p> : null}
+
       {showRaw ? (
         <div className="flex flex-col gap-1.5 overflow-x-auto pt-1 font-mono text-xs">
-          {sitting.run.visits.slice(0, 60).map((visit, idx) => {
+          {visibleVisits.map((visit, idx) => {
             const ratio = completion(visit);
             const cls = classify(visit);
             return (
@@ -132,7 +155,13 @@ export function SittingDetail({ sitting, onDelete }: SittingDetailProps) {
             );
           })}
           {sitting.run.visits.length > 60 ? (
-            <span className="pt-1 text-muted-foreground">…and {sitting.run.visits.length - 60} more reels</span>
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="self-start pt-1 cursor-pointer text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            >
+              {showAll ? 'Show first 60 reels' : `Show all ${sitting.run.visits.length} reels`}
+            </button>
           ) : null}
         </div>
       ) : null}

@@ -143,7 +143,7 @@ export function WeightRibbon({ day, selectedId, onSelect, height = 132, compact 
   }
   const activeId = selectedId ?? day.longestPull?.run.id ?? day.sittings[day.sittings.length - 1]!.run.id;
   return (
-    <div className="flex w-full items-stretch gap-2" role="group" aria-label="Proportional sittings ribbon">
+    <div className="flex w-full items-stretch gap-2 overflow-x-auto pb-1" role="group" aria-label="Proportional sittings ribbon">
       {day.sittings.map((sitting) => {
         const share = Math.max(0.045, sitting.run.activeMs / day.totalMs);
         const selected = sitting.run.id === activeId;

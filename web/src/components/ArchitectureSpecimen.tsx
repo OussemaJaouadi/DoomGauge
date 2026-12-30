@@ -11,10 +11,10 @@ import { SliderDetents, type DetentOption } from './craft';
 import { IconShieldCheck } from './icons';
 
 const SLEEP_DETENTS: readonly DetentOption<number>[] = [
-  { value: 0, label: '0m steady' },
-  { value: 15, label: '15m lid shut' },
-  { value: 42, label: '42m lid shut' },
-  { value: 180, label: '3h overnight' },
+  { value: 0, label: '0m steady', shortLabel: '0m' },
+  { value: 15, label: '15m lid shut', shortLabel: '15m' },
+  { value: 42, label: '42m lid shut', shortLabel: '42m' },
+  { value: 180, label: '3h overnight', shortLabel: '3h' },
 ];
 
 const MANIFEST_SCOPES = [

@@ -17,9 +17,9 @@ export function PlatformFlowChart({ flow }: { flow: PlatformFlow }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-[120px_minmax(0,1fr)_120px] items-center text-[11px] text-muted-foreground">
-        <span>Gateway (entry)</span>
-        <span className="text-center">Cross-app hops ({flow.totalHops})</span>
-        <span className="text-right">{hasPulls ? 'Tunnel sink' : 'Active sink'}</span>
+        <span>Entry app</span>
+        <span className="text-center">App switches ({flow.totalHops})</span>
+        <span className="text-right">{hasPulls ? 'Long sitting time' : 'Active time'}</span>
       </div>
 
       <div className="grid grid-cols-[120px_minmax(0,1fr)_120px] items-center gap-2">
@@ -57,14 +57,14 @@ export function PlatformFlowChart({ flow }: { flow: PlatformFlow }) {
             return (
               <g key={`${link.from}-${link.to}`}>
                 <path d={path} fill="none" stroke={platformColor(link.from)} strokeWidth={strokeW} opacity={0.55}>
-                  <title>{`${copy.platforms[link.from]} → ${copy.platforms[link.to]}: ${link.count} hops`}</title>
+                  <title>{`${copy.platforms[link.from]} → ${copy.platforms[link.to]}: ${link.count} switches`}</title>
                 </path>
               </g>
             );
           })}
           {flow.links.length === 0 ? (
             <text x={110} y={96} textAnchor="middle" className="fill-muted-foreground font-mono text-[11px]">
-              no cross-app hops
+              no app switches
             </text>
           ) : null}
         </svg>
@@ -117,7 +117,7 @@ export function NextDayTaxChart({ tax }: { tax: NextDayTax }) {
   if (!tax.hasEnoughSamples) {
     return (
       <p className="m-0 py-6 text-xs text-muted-foreground">
-        Needs at least 2 calm nights and 2 late nights with next-day data to measure your late-night tax
+        Needs at least 2 calm nights and 2 late nights with next-day data to compare next-day skip rates
         (currently {tax.calm.length} calm, {tax.late.length} late).
       </p>
     );

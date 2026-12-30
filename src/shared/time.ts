@@ -2,6 +2,8 @@
 
 const HOUR_MS = 3_600_000;
 const DATE_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MIDNIGHT_CACHE = new Map<string, number>();
+const MAX_MIDNIGHT_CACHE = 512;
 
 /** Local `YYYY-MM-DD` for an instant. */
 export function localDateKey(instant: number | Date): string {
@@ -23,13 +25,22 @@ export function isDateKey(value: unknown): value is string {
   return localDateKey(parsed) === value;
 }
 
-/** Local midnight at the start of the given date key. */
+/** Local midnight at the start of the given date key. Returns a fresh Date (safe to mutate). */
 export function localMidnight(dateKey: string): Date {
+  const cached = MIDNIGHT_CACHE.get(dateKey);
+  if (cached !== undefined) {
+    return new Date(cached);
+  }
   const match = dateKey.match(DATE_KEY);
   if (!match) {
     throw new Error(`Invalid date key: ${dateKey}`);
   }
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (MIDNIGHT_CACHE.size >= MAX_MIDNIGHT_CACHE) {
+    MIDNIGHT_CACHE.clear();
+  }
+  MIDNIGHT_CACHE.set(dateKey, date.getTime());
+  return date;
 }
 
 export function addDays(dateKey: string, days: number): string {

@@ -56,7 +56,12 @@ export function buildSurvivalCurve(runs: Run[], pullThresholdMs = DEEP_PULL_MS, 
 export interface MatrixCell { weekday: number; hour: number; count: number; totalMs: number; dominant: SittingState; }
 export interface VulnerabilityMatrix { cells: MatrixCell[]; maxCount: number; peak?: MatrixCell; }
 
-export function buildVulnerabilityMatrix(runs: Run[], windDownMinutes: number, pullThresholdMs = DEEP_PULL_MS): VulnerabilityMatrix {
+export function buildVulnerabilityMatrix(
+  runs: Run[],
+  windDownMinutes: number,
+  pullThresholdMs = DEEP_PULL_MS,
+  dayWeights?: Map<string, DayWeight>,
+): VulnerabilityMatrix {
   const buckets = Array.from({ length: 7 * 24 }, (_, idx) => ({
     weekday: Math.floor(idx / 24),
     hour: idx % 24,
@@ -64,12 +69,19 @@ export function buildVulnerabilityMatrix(runs: Run[], windDownMinutes: number, p
     totalMs: 0,
     states: { tunnel: 0, hunting: 0, fragmented: 0, clean: 0 } as Record<SittingState, number>,
   }));
+  const byRunId = new Map<string, ReturnType<typeof measureSitting>>();
+  if (dayWeights) {
+    for (const day of dayWeights.values()) {
+      for (const s of day.sittings) byRunId.set(s.run.id, s);
+    }
+  }
   for (const run of runs) {
     const d = new Date(run.start);
     const bucket = buckets[((d.getDay() + 6) % 7) * 24 + d.getHours()]!;
     bucket.count += 1;
     bucket.totalMs += run.activeMs;
-    bucket.states[classifySittingState(measureSitting(run, windDownMinutes, pullThresholdMs))] += 1;
+    const measured = byRunId.get(run.id) ?? measureSitting(run, windDownMinutes, pullThresholdMs);
+    bucket.states[classifySittingState(measured)] += 1;
   }
   let maxCount = 0;
   let peak: MatrixCell | undefined;
@@ -84,26 +96,11 @@ export function buildVulnerabilityMatrix(runs: Run[], windDownMinutes: number, p
 }
 
 export interface PlatformFlowNode {
-  platform: Platform;
-  entries: number;
-  entryShare: number;
-  activeMs: number;
-  activeShare: number;
-  pullMs: number;
-  pullShare: number;
+  platform: Platform; entries: number; entryShare: number;
+  activeMs: number; activeShare: number; pullMs: number; pullShare: number;
 }
-
-export interface PlatformFlowLink {
-  from: Platform;
-  to: Platform;
-  count: number;
-}
-
-export interface PlatformFlow {
-  nodes: PlatformFlowNode[];
-  links: PlatformFlowLink[];
-  totalHops: number;
-}
+export interface PlatformFlowLink { from: Platform; to: Platform; count: number; }
+export interface PlatformFlow { nodes: PlatformFlowNode[]; links: PlatformFlowLink[]; totalHops: number; }
 
 export function buildPlatformFlow(runs: Run[], pullThresholdMs = DEEP_PULL_MS): PlatformFlow {
   const entries: Record<Platform, number> = { youtube: 0, instagram: 0, facebook: 0 };
@@ -145,22 +142,12 @@ export function buildPlatformFlow(runs: Run[], pullThresholdMs = DEEP_PULL_MS): 
   return { nodes, links: [...hopMap.values()].sort((a, b) => b.count - a.count), totalHops };
 }
 
-export interface LagDayPoint {
-  date: string;
-  nextSkipShare: number;
-  nextRebounds: number;
-}
-
+export interface LagDayPoint { date: string; nextSkipShare: number; nextRebounds: number; }
 export interface NextDayTax {
-  windDownEnabled: boolean;
-  hasEnoughSamples: boolean;
-  calm: LagDayPoint[];
-  late: LagDayPoint[];
-  calmMedianSkip?: number;
-  lateMedianSkip?: number;
-  skipDeltaPts?: number;
-  calmMedianRebounds?: number;
-  lateMedianRebounds?: number;
+  windDownEnabled: boolean; hasEnoughSamples: boolean;
+  calm: LagDayPoint[]; late: LagDayPoint[];
+  calmMedianSkip?: number; lateMedianSkip?: number; skipDeltaPts?: number;
+  calmMedianRebounds?: number; lateMedianRebounds?: number;
 }
 
 const MIN_TAX_DAYS = 2;

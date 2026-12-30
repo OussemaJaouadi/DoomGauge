@@ -32,7 +32,7 @@ const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 
 export function SettingsDataRows({ mirror, visits, uptime, markers, stats, pullThresholdMs, today, onImported, onRefreshStats }: SettingsDataRowsProps) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<{ title: string; detail: string } | undefined>(undefined);
   const [importNote, setImportNote] = useState<ImportSummary | undefined>(undefined);
   const [persisted, setPersisted] = useState<boolean | undefined>(undefined);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -51,24 +51,24 @@ export function SettingsDataRows({ mirror, visits, uptime, markers, stats, pullT
   };
 
   const exportRollups = async () => {
-    setBusy(true); setError(undefined);
+    setBusy(true); setError(undefined); setImportNote(undefined);
     try {
       const range = { fromDate: addDays(today, -29), toDate: today };
       const activity = await readActivity(range);
       downloadExport(buildRollupsExport(activity.days, range, Date.now(), localTimeZone()), exportFilename('rollups', today));
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : copy.exportFailed);
+      setError({ title: copy.exportFailed, detail: cause instanceof Error ? cause.message : copy.exportFailed });
     } finally { setBusy(false); }
   };
 
   const exportVisits = async () => {
-    setBusy(true); setError(undefined);
+    setBusy(true); setError(undefined); setImportNote(undefined);
     try {
       downloadExport(buildVisitsExport(await readAllVisits(), Date.now(), localTimeZone()), exportFilename('visits', localDateKey(Date.now())));
       await markExported().catch(() => undefined);
       onRefreshStats();
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : copy.exportFailed);
+      setError({ title: copy.exportFailed, detail: cause instanceof Error ? cause.message : copy.exportFailed });
     } finally { setBusy(false); }
   };
 
@@ -102,7 +102,7 @@ export function SettingsDataRows({ mirror, visits, uptime, markers, stats, pullT
       onImported();
       onRefreshStats();
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : 'Import failed.');
+      setError({ title: 'Import failed', detail: cause instanceof Error ? cause.message : 'Import failed.' });
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -147,7 +147,7 @@ export function SettingsDataRows({ mirror, visits, uptime, markers, stats, pullT
               Imported: +{importNote.added} added, {importNote.updated} updated, {importNote.skipped} skipped.
             </span>
           ) : null}
-          {error ? <Notice kind="error" title={copy.exportFailed} detail={error} /> : null}
+          {error ? <Notice kind="error" title={error.title} detail={error.detail} /> : null}
         </div>
       </div>
 

@@ -88,12 +88,16 @@ export function findReel(
     return undefined;
   }
   const hasLabelledRenderers = platform === 'youtube' && doc.querySelectorAll('ytd-reel-video-renderer[video-id]').length > 0;
-  let candidate: ReelCandidate | undefined;
+  // Batch rect reads before elementFromPoint() hit-testing to avoid interleaved layout thrashing.
+  const visible: { video: HTMLVideoElement; rect: DOMRect }[] = [];
   for (const video of doc.querySelectorAll('video')) {
     const rect = video.getBoundingClientRect();
-    if (visibleFraction(rect, viewport) < MIN_VISIBLE_FRACTION) {
-      continue;
+    if (visibleFraction(rect, viewport) >= MIN_VISIBLE_FRACTION) {
+      visible.push({ video, rect });
     }
+  }
+  let candidate: ReelCandidate | undefined;
+  for (const { video, rect } of visible) {
     const centerX = (Math.max(0, rect.left) + Math.min(viewport.width, rect.right)) / 2;
     const centerY = (Math.max(0, rect.top) + Math.min(viewport.height, rect.bottom)) / 2;
     const hit = doc.elementFromPoint(centerX, centerY);

@@ -11,13 +11,12 @@ import { buildDayFocusStretches, isHuntingSitting } from './analysis/sittingStat
 import { buildDayWeight, buildWeekWeights, groupRunsByDate } from './analysis/weight';
 import { WeekMiniRibbons } from './app/WeekMiniRibbons';
 import { sittingPlatformLabel, WeightRibbon } from './app/WeightRibbon';
-import { useDayMarkers, useMirrorConfig, useSettings } from './app/useSettings';
+import { useDayMarkers, useHostAccess, useMirrorConfig, useSettings } from './app/useSettings';
 import { copy } from './copy';
 import { formatClock, formatDateLong, formatDuration, formatPercent } from './format';
 import { cn } from './lib/cn';
 import { AnimatedNumber, MotionProvider } from './motion';
 import { Notice } from './Notice';
-import { useActivity } from './useActivity';
 import { useVisits } from './useVisits';
 
 function openApp(): void {
@@ -31,11 +30,11 @@ const QUICK_MIRROR: readonly { mode: MirrorMode; label: string }[] = [
 ];
 
 export function PopupApp() {
-  const now = Date.now();
-  const today = localDateKey(now);
+  const [openedAt] = useState(() => Date.now());
+  const today = localDateKey(openedAt);
   const range = useMemo(() => ({ fromDate: addDays(today, -6), toDate: today }), [today]);
   const read = useVisits(range, true);
-  const activity = useActivity({ fromDate: today, toDate: today });
+  const hostAccess = useHostAccess();
   const [settings, updateSettings] = useSettings();
   const mirror = useMirrorConfig(updateSettings);
   const dayMarkers = useDayMarkers();
@@ -65,7 +64,7 @@ export function PopupApp() {
   const huntingCount = day.sittings.filter((s) => isHuntingSitting(s)).length;
   const windDownLabel = formatWindDownLabel(mirror.config.windDownMinutes);
   const spillMin = day.lastReelEnd !== undefined ? minutesPastWindDown(today, day.lastReelEnd, mirror.config.windDownMinutes) : 0;
-  const savingIssues = activity.data?.savingIssues ?? 0;
+  const savingIssues = read.savingIssues;
 
   const summary = day.totalMs === 0
     ? copy.noPlayback
@@ -101,11 +100,19 @@ export function PopupApp() {
             >
               {settings.ribbonMode === 'weight' ? copy.ribbonModes.clock : copy.ribbonModes.weight}
             </button>
-            <span className="font-mono">{formatDateLong(today)} · {formatClock(read.readAt ?? now)}</span>
+            <span className="font-mono">{formatDateLong(today)} · {formatClock(read.readAt ?? openedAt)}</span>
           </div>
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+        {!hostAccess.granted ? (
+          <div className="flex items-center justify-between gap-2 rounded-md border bg-accent/50 px-3 py-2 text-xs">
+            <span className="text-muted-foreground">Allow site access on YouTube, Instagram &amp; Facebook to record reels.</span>
+            <button type="button" onClick={hostAccess.request} className="shrink-0 cursor-pointer rounded bg-foreground px-2.5 py-1 font-medium text-background">
+              Allow
+            </button>
+          </div>
+        ) : null}
 
         {read.status === 'loading' ? (
           <div className="flex flex-1 flex-col gap-4" role="status">

@@ -166,7 +166,7 @@ export function TodayPage({
                   ) : null}
                 </div>
               ) : (
-                <span className="text-xs text-muted-foreground">{copy.selectSittingHint}</span>
+                <span className="text-xs text-muted-foreground">{day.sittings.length > 0 ? copy.selectSittingHint : 'No sittings recorded for this day.'}</span>
               )}
               <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Optional day context">
                 {DAY_MARKERS.map((marker) => (

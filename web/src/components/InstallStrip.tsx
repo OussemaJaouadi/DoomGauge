@@ -187,6 +187,7 @@ export function InstallStrip() {
                     >
                       <button
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setSelectedBrowser(browser.id)}
                         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
                       >

@@ -575,6 +575,9 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
           continue;
         }
         for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) {
+            continue;
+          }
           if (env.isVideo(node)) {
             changed = observeVideo(node) || changed;
           }
