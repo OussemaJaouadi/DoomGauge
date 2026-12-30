@@ -75,7 +75,8 @@ describe('parseVisit', () => {
 
   test('rejects bad ids, platforms, reel ids, statuses, revisions and durations', () => {
     expect(parseVisit(validVisit({ id: 'not-a-uuid' }), NOW)).toBeUndefined();
-    expect(parseVisit({ ...validVisit(), platform: 'tiktok' }, NOW)).toBeUndefined();
+    expect(parseVisit(validVisit({ platform: 'tiktok' }), NOW)?.platform).toBe('tiktok');
+    expect(parseVisit({ ...validVisit(), platform: 'snapchat' }, NOW)).toBeUndefined();
     expect(parseVisit(validVisit({ reelId: 'a'.repeat(65) }), NOW)).toBeUndefined();
     expect(parseVisit(validVisit({ reelId: 'has/slash' }), NOW)).toBeUndefined();
     expect(parseVisit({ ...validVisit(), status: 'done' }, NOW)).toBeUndefined();

@@ -1,18 +1,27 @@
 // Purpose-built Behavioral BI SVG visuals (Part 2):
-// 3. 3-Node Gateway->Sink Flow (YouTube <-> Instagram <-> Facebook), 4. Next-Day Late-Night Tax Strip.
+// 3. Multi-platform Entry->Active Flow, 4. Next-Day Late-Night Skip Strip.
 
+import type { TrackedPlatforms } from '../../shared/mirror';
 import type { Platform } from '../../shared/visit';
 import type { NextDayTax, PlatformFlow } from '../analysis/patterns';
 import { copy } from '../copy';
 import { formatDuration, formatPercent } from '../format';
 import { platformColor, PlatformIcon } from './platformMarks';
 
-const ROW_Y: Record<Platform, number> = { youtube: 34, instagram: 92, facebook: 150 };
+const ROW_GAP = 48;
+const ROW_TOP = 24;
 
-/** 3-Node Gateway -> Sink diagram: left = first app opened, ribbons = mid-sitting hops, right = deep-pull/active sink. */
-export function PlatformFlowChart({ flow }: { flow: PlatformFlow }) {
-  const hasPulls = flow.nodes.some((n) => n.pullMs > 0);
-  const maxHop = Math.max(1, ...flow.links.map((l) => l.count));
+/** Multi-platform Entry -> Active Flow diagram: left = first app opened, ribbons = mid-sitting switches, right = active/long-sitting share. */
+export function PlatformFlowChart({ flow, trackedPlatforms }: { flow: PlatformFlow; trackedPlatforms?: TrackedPlatforms }) {
+  const visibleNodes = trackedPlatforms
+    ? flow.nodes.filter((n) => trackedPlatforms[n.platform] || n.activeMs > 0 || n.entries > 0)
+    : flow.nodes;
+  const nodes = visibleNodes.length > 0 ? visibleNodes : flow.nodes;
+  const rowY = new Map<Platform, number>(nodes.map((n, idx) => [n.platform, ROW_TOP + idx * ROW_GAP]));
+  const flowH = Math.max(ROW_TOP * 2, ROW_TOP * 2 + (nodes.length - 1) * ROW_GAP);
+  const visibleLinks = flow.links.filter((l) => rowY.has(l.from) && rowY.has(l.to));
+  const hasPulls = nodes.some((n) => n.pullMs > 0);
+  const maxHop = Math.max(1, ...visibleLinks.map((l) => l.count));
 
   return (
     <div className="flex flex-col gap-3">
@@ -25,7 +34,7 @@ export function PlatformFlowChart({ flow }: { flow: PlatformFlow }) {
       <div className="grid grid-cols-[120px_minmax(0,1fr)_120px] items-center gap-2">
         {/* Left: Entry share bars */}
         <div className="flex flex-col gap-4">
-          {flow.nodes.map((node) => (
+          {nodes.map((node) => (
             <div key={node.platform} className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-1 text-xs">
                 <span className="inline-flex items-center gap-1.5">
@@ -42,16 +51,16 @@ export function PlatformFlowChart({ flow }: { flow: PlatformFlow }) {
         </div>
 
         {/* Center: Curved hop ribbons */}
-        <svg viewBox="0 0 220 184" className="block h-[168px] w-full" role="img" aria-label={`${flow.totalHops} cross-platform hops`}>
-          {(['youtube', 'instagram', 'facebook'] as const).map((p) => (
+        <svg viewBox={`0 0 220 ${flowH}`} className="block w-full" style={{ height: flowH }} role="img" aria-label={`${flow.totalHops} cross-platform switches`}>
+          {nodes.map(({ platform: p }) => (
             <g key={p}>
-              <circle cx={10} cy={ROW_Y[p]} r={4} fill={platformColor(p)} />
-              <circle cx={210} cy={ROW_Y[p]} r={4} fill={platformColor(p)} />
+              <circle cx={10} cy={rowY.get(p)!} r={4} fill={platformColor(p)} />
+              <circle cx={210} cy={rowY.get(p)!} r={4} fill={platformColor(p)} />
             </g>
           ))}
-          {flow.links.map((link) => {
-            const y1 = ROW_Y[link.from];
-            const y2 = ROW_Y[link.to];
+          {visibleLinks.map((link) => {
+            const y1 = rowY.get(link.from)!;
+            const y2 = rowY.get(link.to)!;
             const strokeW = 1.5 + (link.count / maxHop) * 5.5;
             const path = `M 14 ${y1} C 95 ${y1}, 125 ${y2}, 206 ${y2}`;
             return (
@@ -62,8 +71,8 @@ export function PlatformFlowChart({ flow }: { flow: PlatformFlow }) {
               </g>
             );
           })}
-          {flow.links.length === 0 ? (
-            <text x={110} y={96} textAnchor="middle" className="fill-muted-foreground font-mono text-[11px]">
+          {visibleLinks.length === 0 ? (
+            <text x={110} y={Math.round(flowH / 2) + 4} textAnchor="middle" className="fill-muted-foreground font-mono text-[11px]">
               no app switches
             </text>
           ) : null}
@@ -71,7 +80,7 @@ export function PlatformFlowChart({ flow }: { flow: PlatformFlow }) {
 
         {/* Right: Deep pull / active sink bars with matching platform icons */}
         <div className="flex flex-col gap-4">
-          {flow.nodes.map((node) => {
+          {nodes.map((node) => {
             const share = hasPulls ? node.pullShare : node.activeShare;
             const ms = hasPulls ? node.pullMs : node.activeMs;
             return (

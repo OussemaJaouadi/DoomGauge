@@ -65,6 +65,7 @@ describe('Weight Canvas metrics', () => {
       sessionGapMs: 180_000,
       exitMode: 'previous-tab',
       toolbarCue: false,
+      platforms: { youtube: true, instagram: true, facebook: true, tiktok: true },
     });
   });
 

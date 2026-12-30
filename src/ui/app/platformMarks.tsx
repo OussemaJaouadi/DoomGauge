@@ -15,16 +15,22 @@ const PLATFORM_COLOR: Record<Platform, string> = {
   youtube: 'var(--platform-youtube)',
   instagram: 'var(--platform-instagram)',
   facebook: 'var(--platform-facebook)',
+  tiktok: 'var(--platform-tiktok)',
 };
 
 const PLATFORM_CODE: Record<Platform, string> = {
   youtube: 'YT',
   instagram: 'IG',
   facebook: 'FB',
+  tiktok: 'TT',
 };
 
 export function platformColor(platform: Platform): string {
   return PLATFORM_COLOR[platform];
+}
+
+export function platformCode(platform: Platform): string {
+  return PLATFORM_CODE[platform];
 }
 
 export function PlatformIcon({ platform, size = 14, className }: { platform: Platform; size?: number; className?: string }) {
@@ -43,6 +49,14 @@ export function PlatformIcon({ platform, size = 14, className }: { platform: Pla
         <rect x="2" y="2" width="12" height="12" rx="3.2" stroke={color} strokeWidth="1.7" />
         <circle cx="8" cy="8" r="2.6" stroke={color} strokeWidth="1.6" />
         <circle cx="11.4" cy="4.6" r="0.9" fill={color} />
+      </svg>
+    );
+  }
+  if (platform === 'tiktok') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false" className={cn('shrink-0', className)}>
+        <rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill={color} />
+        <path d="M9.6 4.2v5.1a2.35 2.35 0 1 1-1.7-2.25V8.6a.9.9 0 1 0 .6.85V4.2h1.1c.2 1.1 1 1.9 2.1 2.05v1.3c-.9-.08-1.6-.45-2.1-1Z" fill="var(--bg)" />
       </svg>
     );
   }

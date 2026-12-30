@@ -3,7 +3,7 @@
 import type { SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement>;
-export type PlatformKey = 'youtube' | 'instagram' | 'facebook';
+export type PlatformKey = 'youtube' | 'instagram' | 'facebook' | 'tiktok';
 
 /** 18×18 proportional Weight Canvas emblem with warm tactile rounded corners. */
 export function BrandMark({ className, ...props }: IconProps) {
@@ -17,7 +17,7 @@ export function BrandMark({ className, ...props }: IconProps) {
   );
 }
 
-/** Color-coded platform mark for pre-attentive recognition (YouTube, Instagram, Facebook). */
+/** Color-coded platform mark for pre-attentive recognition (YouTube, Instagram, Facebook, TikTok). */
 export function PlatformMark({ platform, size = 14, className }: { platform: PlatformKey; size?: number; className?: string }) {
   if (platform === 'youtube') {
     return (
@@ -33,6 +33,14 @@ export function PlatformMark({ platform, size = 14, className }: { platform: Pla
         <rect x="2" y="2" width="12" height="12" rx="3.2" stroke="var(--platform-instagram)" strokeWidth="1.7" />
         <circle cx="8" cy="8" r="2.6" stroke="var(--platform-instagram)" strokeWidth="1.6" />
         <circle cx="11.4" cy="4.6" r="0.9" fill="var(--platform-instagram)" />
+      </svg>
+    );
+  }
+  if (platform === 'tiktok') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false" className={className}>
+        <rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill="var(--platform-tiktok)" />
+        <path d="M9.6 4.2v5.1a2.35 2.35 0 1 1-1.7-2.25V8.6a.9.9 0 1 0 .6.85V4.2h1.1c.2 1.1 1 1.9 2.1 2.05v1.3c-.9-.08-1.6-.45-2.1-1Z" fill="var(--raised)" />
       </svg>
     );
   }

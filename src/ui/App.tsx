@@ -48,7 +48,7 @@ export function App() {
   const fetchRange = useMemo(() => ({ fromDate: addDays(anchorDate, -89), toDate: anchorDate }), [anchorDate]);
 
   const read = useVisits(fetchRange, anchorDate === today);
-  const hostAccess = useHostAccess();
+  const hostAccess = useHostAccess(mirror.config.platforms);
   const savingIssues = read.savingIssues;
 
   const allRuns = useMemo(() => (read.visits ? buildRuns(read.visits, mirror.config.sessionGapMs) : []), [read.visits, mirror.config.sessionGapMs]);
@@ -168,7 +168,7 @@ export function App() {
             {savingIssues > 0 ? <Notice kind="saving" detail={copy.savingIssues(savingIssues)} /> : null}
             {!hostAccess.granted ? (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-bedtime/40 bg-bedtime/5 px-4 py-2.5 text-xs">
-                <span>Site access for YouTube, Instagram, and Facebook is off in this browser.</span>
+                <span>Site access for YouTube, Instagram, Facebook, and TikTok is off in this browser.</span>
                 <button type="button" onClick={() => void hostAccess.request()} className="cursor-pointer rounded-md bg-foreground px-3 py-1 font-medium text-background">Allow site access</button>
               </div>
             ) : null}
@@ -189,7 +189,7 @@ export function App() {
                 {route.page === 'sittings' ? (
                   <SittingsPage
                     runsByDate={runsByDate} anchorDate={anchorDate} rangeKind={route.rangeKind}
-                    platform={route.platform} windDownMinutes={mirror.config.windDownMinutes} pullThresholdMs={pullThresholdMs}
+                    platform={route.platform} trackedPlatforms={mirror.config.platforms} windDownMinutes={mirror.config.windDownMinutes} pullThresholdMs={pullThresholdMs}
                     onRangeKind={(rangeKind) => navigate({ ...route, rangeKind })}
                     onPlatform={(platform) => navigate({ ...route, platform })} onDeleteSitting={handleDeleteSitting}
                   />

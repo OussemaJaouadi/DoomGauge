@@ -291,7 +291,7 @@ export function formatMinClock(min: number): string {
 export const REAL_MANIFEST_JSON = `{
   "manifest_version": 3,
   "name": "DoomGauge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
@@ -301,7 +301,8 @@ export const REAL_MANIFEST_JSON = `{
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://www.instagram.com/*",
-    "https://www.facebook.com/*"
+    "https://www.facebook.com/*",
+    "https://www.tiktok.com/*"
   ],
   "commands": {
     "open-app": {
@@ -328,6 +329,11 @@ export const REAL_MANIFEST_JSON = `{
       "matches": ["https://www.instagram.com/*"],
       "run_at": "document_idle",
       "js": ["content-scripts/instagram.js"]
+    },
+    {
+      "matches": ["https://www.tiktok.com/*"],
+      "run_at": "document_idle",
+      "js": ["content-scripts/tiktok.js"]
     },
     {
       "matches": ["https://www.youtube.com/*"],

@@ -3,7 +3,7 @@
 
 import { DEEP_PULL_MS } from '../../shared/mirror';
 import { addDays } from '../../shared/time';
-import { PLATFORMS, type Platform } from '../../shared/visit';
+import { PLATFORMS, zeroValues, type Platform } from '../../shared/visit';
 import { median } from './classify';
 import type { Run } from './runs';
 import { classifySittingState, type SittingState } from './sittingState';
@@ -103,9 +103,9 @@ export interface PlatformFlowLink { from: Platform; to: Platform; count: number;
 export interface PlatformFlow { nodes: PlatformFlowNode[]; links: PlatformFlowLink[]; totalHops: number; }
 
 export function buildPlatformFlow(runs: Run[], pullThresholdMs = DEEP_PULL_MS): PlatformFlow {
-  const entries: Record<Platform, number> = { youtube: 0, instagram: 0, facebook: 0 };
-  const activeMs: Record<Platform, number> = { youtube: 0, instagram: 0, facebook: 0 };
-  const pullMs: Record<Platform, number> = { youtube: 0, instagram: 0, facebook: 0 };
+  const entries = zeroValues();
+  const activeMs = zeroValues();
+  const pullMs = zeroValues();
   const hopMap = new Map<string, PlatformFlowLink>();
   let totalHops = 0;
 
@@ -126,8 +126,8 @@ export function buildPlatformFlow(runs: Run[], pullThresholdMs = DEEP_PULL_MS): 
   }
 
   const totalEntries = Math.max(1, runs.length);
-  const totalActive = Math.max(1, activeMs.youtube + activeMs.instagram + activeMs.facebook);
-  const totalPull = pullMs.youtube + pullMs.instagram + pullMs.facebook;
+  const totalActive = Math.max(1, PLATFORMS.reduce((sum, p) => sum + activeMs[p], 0));
+  const totalPull = PLATFORMS.reduce((sum, p) => sum + pullMs[p], 0);
 
   const nodes: PlatformFlowNode[] = PLATFORMS.map((platform) => ({
     platform,

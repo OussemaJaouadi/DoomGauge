@@ -21,6 +21,7 @@ interface SittingsFilterBarProps {
   signalFilter: SignalFilter;
   counts: SignalCounts;
   platform?: Platform;
+  platforms?: readonly Platform[];
   onSignalFilter: (next: SignalFilter) => void;
   onPlatform: (platform?: Platform) => void;
 }
@@ -29,7 +30,7 @@ const CHIP_BASE = 'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[
 const CHIP_ACTIVE = 'border-foreground bg-foreground font-medium text-background';
 const CHIP_IDLE = 'border-border text-muted-foreground hover:border-border-strong hover:text-foreground';
 
-export function SittingsFilterBar({ signalFilter, counts, platform, onSignalFilter, onPlatform }: SittingsFilterBarProps) {
+export function SittingsFilterBar({ signalFilter, counts, platform, platforms = PLATFORMS, onSignalFilter, onPlatform }: SittingsFilterBarProps) {
   const signalChips: readonly { id: SignalFilter; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: counts.all },
     { id: 'pulls', label: 'Long sittings', count: counts.pulls },
@@ -69,7 +70,7 @@ export function SittingsFilterBar({ signalFilter, counts, platform, onSignalFilt
         >
           All apps
         </button>
-        {PLATFORMS.map((entry) => {
+        {platforms.map((entry) => {
           const active = platform === entry;
           return (
             <button

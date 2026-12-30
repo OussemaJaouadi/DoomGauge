@@ -76,8 +76,8 @@ export type Request =
   | MarkersGetRequest | MarkersSetRequest
   | VisitsImportRequest | VisitsDeleteRequest | StoreStatsRequest | MarkExportedRequest;
 
-export interface SaveAck { ok: true; focused: boolean; revision: number; sitting?: LiveSittingSnapshot; }
-export interface FocusAck { ok: true; focused: boolean; sitting?: LiveSittingSnapshot; }
+export interface SaveAck { ok: true; focused: boolean; revision: number; sitting?: LiveSittingSnapshot; tracked?: boolean; }
+export interface FocusAck { ok: true; focused: boolean; sitting?: LiveSittingSnapshot; tracked?: boolean; }
 export interface QueryResult { ok: true; days: DayRollup[]; savingIssues: number; readAt: number; }
 export interface VisitsPage { ok: true; visits: Visit[]; savingIssues?: number; }
 export interface Failure { ok: false; code: FailureCode; message?: string; }

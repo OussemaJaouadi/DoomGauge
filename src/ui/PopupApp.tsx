@@ -34,9 +34,9 @@ export function PopupApp() {
   const today = localDateKey(openedAt);
   const range = useMemo(() => ({ fromDate: addDays(today, -6), toDate: today }), [today]);
   const read = useVisits(range, true);
-  const hostAccess = useHostAccess();
   const [settings, updateSettings] = useSettings();
   const mirror = useMirrorConfig(updateSettings);
+  const hostAccess = useHostAccess(mirror.config.platforms);
   const dayMarkers = useDayMarkers();
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 
@@ -107,7 +107,7 @@ export function PopupApp() {
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         {!hostAccess.granted ? (
           <div className="flex items-center justify-between gap-2 rounded-md border bg-accent/50 px-3 py-2 text-xs">
-            <span className="text-muted-foreground">Allow site access on YouTube, Instagram &amp; Facebook to record reels.</span>
+            <span className="text-muted-foreground">Allow site access on YouTube, Instagram, Facebook &amp; TikTok to record reels.</span>
             <button type="button" onClick={hostAccess.request} className="shrink-0 cursor-pointer rounded bg-foreground px-2.5 py-1 font-medium text-background">
               Allow
             </button>

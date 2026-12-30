@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { readMarkers, readMirror, readStoreStats, saveMarker, saveMirror } from '#activity';
 import type { StoreStats } from '../../shared/messages';
-import { DEFAULT_MIRROR_CONFIG, type DayMarker, type DayMarkers, type MirrorConfig } from '../../shared/mirror';
+import { DEFAULT_MIRROR_CONFIG, type DayMarker, type DayMarkers, type MirrorConfig, type TrackedPlatforms } from '../../shared/mirror';
+import { PLATFORM_HOSTS } from '../../shared/platforms';
+import { PLATFORMS } from '../../shared/visit';
 import { applyQuietMode, readSettings, saveSettings, watchSettings, type Settings } from '../settings';
 
 export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
@@ -112,30 +114,27 @@ export function useStoreStats(): { stats?: StoreStats; refresh: () => void } {
   return { stats, refresh };
 }
 
-const HOST_ORIGINS = [
-  'https://www.youtube.com/*',
-  'https://www.instagram.com/*',
-  'https://www.facebook.com/*',
-];
-
-/** Firefox MV3 requires explicit user opt-in for host_permissions after install. */
-export function useHostAccess(): { granted: boolean; request: () => void } {
+/** Firefox MV3 requires explicit user opt-in for host_permissions after install (checked for enabled platforms only). */
+export function useHostAccess(platforms?: TrackedPlatforms): { granted: boolean; request: () => void } {
+  const origins = PLATFORMS.filter((p) => (platforms ? platforms[p] : true)).map((p) => `https://${PLATFORM_HOSTS[p]}/*`);
+  const key = origins.join(',');
   const [granted, setGranted] = useState(true);
   useEffect(() => {
+    if (origins.length === 0) { setGranted(true); return; }
     if (typeof chrome === 'undefined' || !chrome.permissions?.contains) return;
     let cancelled = false;
-    void chrome.permissions.contains({ origins: HOST_ORIGINS }).then(
+    void chrome.permissions.contains({ origins }).then(
       (ok) => { if (!cancelled) setGranted(ok); },
       () => undefined,
     );
     return () => { cancelled = true; };
-  }, []);
+  }, [key]);
   const request = useCallback(() => {
-    if (typeof chrome === 'undefined' || !chrome.permissions?.request) return;
-    void chrome.permissions.request({ origins: HOST_ORIGINS }).then(
+    if (origins.length === 0 || typeof chrome === 'undefined' || !chrome.permissions?.request) return;
+    void chrome.permissions.request({ origins }).then(
       (ok) => { if (ok) setGranted(true); },
       () => undefined,
     );
-  }, []);
+  }, [key]);
   return { granted, request };
 }

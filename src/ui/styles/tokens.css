@@ -52,6 +52,7 @@
   --platform-youtube: #b33939;
   --platform-instagram: #6d3eb5;
   --platform-facebook: #2b5fb8;
+  --platform-tiktok: #0e7c86;
 
   /* Shared chart compatibility */
   --run: #2b5fb8;
@@ -115,6 +116,7 @@
     --platform-youtube: #c95d56;
     --platform-instagram: #9c82d6;
     --platform-facebook: #6892d9;
+    --platform-tiktok: #4ab8c4;
 
     --run: #5682cc;
     --night: #d46969;
@@ -161,6 +163,7 @@
   --platform-youtube: #c95d56;
   --platform-instagram: #9c82d6;
   --platform-facebook: #6892d9;
+  --platform-tiktok: #4ab8c4;
 
   --run: #5682cc;
   --night: #d46969;
@@ -210,6 +213,7 @@
   --platform-youtube: #874f4f;
   --platform-instagram: #6c6182;
   --platform-facebook: #4b5e7c;
+  --platform-tiktok: #4e6f73;
 }
 
 :root[data-quiet='true'][data-theme='dark'] {
@@ -240,6 +244,7 @@
   --platform-youtube: #b58080;
   --platform-instagram: #9488ad;
   --platform-facebook: #7c91b2;
+  --platform-tiktok: #7c9da1;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -271,5 +276,6 @@
     --platform-youtube: #b58080;
     --platform-instagram: #9488ad;
     --platform-facebook: #7c91b2;
+    --platform-tiktok: #7c9da1;
   }
 }

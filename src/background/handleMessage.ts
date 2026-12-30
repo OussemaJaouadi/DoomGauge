@@ -118,6 +118,9 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
     deps.tabContext?.markReelTab(collector.tabId);
 
     const config = await getMirrorConfig();
+    if (!config.platforms[collector.platform]) {
+      return { ok: true, focused: false, revision: request.visit.revision, tracked: false };
+    }
     const burst = request.visit.switchBurst === undefined
       ? deps.tabContext?.peekSwitchBurst(request.visit, config.sessionGapMs, now())
       : undefined;
@@ -145,10 +148,13 @@ export function createMessageHandler(deps: HandlerDeps): MessageHandler {
     const collector = collectorSender(sender, deps.extensionId);
     if (!collector) return failure('invalid-request', 'Unexpected sender.');
     if (!takeToken(buckets, collector.tabId, now())) return failure('rate-limited');
+    const config = await getMirrorConfig();
+    if (!config.platforms[collector.platform]) {
+      return { ok: true, focused: false, tracked: false };
+    }
     deps.tabContext?.markReelTab(collector.tabId);
     const focused = await deps.isFocusedTab(collector.tabId).catch(() => false);
-    const config = deps.tabContext ? await getMirrorConfig() : undefined;
-    const sitting = config ? deps.tabContext?.currentSitting(config.sessionGapMs, now()) : undefined;
+    const sitting = deps.tabContext?.currentSitting(config.sessionGapMs, now());
     return sitting ? { ok: true, focused, sitting } : { ok: true, focused };
   }
 

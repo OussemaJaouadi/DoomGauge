@@ -2,7 +2,7 @@
 // and a video qualifies only when it is mostly on screen and the thing under its center is
 // the video itself or its own player controls.
 
-import { reelIdFromUrl } from '../shared/platforms';
+import { isReelSurfaceUrl, reelIdFromUrl } from '../shared/platforms';
 import type { Platform } from '../shared/visit';
 
 export const MIN_VISIBLE_FRACTION = 0.5;
@@ -17,7 +17,7 @@ export interface Viewport {
 
 export interface ReelCandidate {
   video: HTMLVideoElement;
-  reelId: string;
+  reelId?: string;
 }
 
 type Rect = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'>;
@@ -78,13 +78,32 @@ function matchesYouTubeRoute(video: HTMLVideoElement, routeId: string, hasLabell
   return own?.getAttribute('video-id') === routeId;
 }
 
+const TIKTOK_XGWRAPPER_ID = /(\d{10,32})$/;
+const TIKTOK_VIDEO_HREF = /\/video\/(\d{1,32})(?:[/?#]|$)/;
+
+/** Extracts the active TikTok video id from the enclosing xgplayer wrapper or feed item link, if present. */
+function tiktokFeedReelId(video: HTMLVideoElement): string | undefined {
+  const xg = video.closest('[id*="xgwrapper"]');
+  const xgId = xg?.getAttribute('id')?.match(TIKTOK_XGWRAPPER_ID)?.[1];
+  if (xgId) return xgId;
+  const item = video.closest('article, [data-e2e="recommend-list-item-container"], [data-e2e="follow-list-item-container"], [data-e2e="feed-video"]');
+  if (item) {
+    for (const link of item.querySelectorAll('a[href*="/video/"]')) {
+      const match = link.getAttribute('href')?.match(TIKTOK_VIDEO_HREF)?.[1];
+      if (match) return match;
+    }
+  }
+  return undefined;
+}
+
 export function findReel(
   platform: Platform,
   doc: Document = document,
   viewport: Viewport = { width: innerWidth, height: innerHeight },
 ): ReelCandidate | undefined {
-  const routeId = reelIdFromUrl(platform, doc.location.href);
-  if (!routeId) {
+  const href = doc.location.href;
+  const routeId = reelIdFromUrl(platform, href);
+  if (!routeId && !isReelSurfaceUrl(platform, href)) {
     return undefined;
   }
   const hasLabelledRenderers = platform === 'youtube' && doc.querySelectorAll('ytd-reel-video-renderer[video-id]').length > 0;
@@ -104,14 +123,15 @@ export function findReel(
     if (!isPlayerSurface(video, hit, rect)) {
       continue;
     }
-    if (platform === 'youtube' && !matchesYouTubeRoute(video, routeId, hasLabelledRenderers)) {
+    if (platform === 'youtube' && routeId && !matchesYouTubeRoute(video, routeId, hasLabelledRenderers)) {
       continue;
     }
     if (candidate) {
       // Two qualifying players means the route does not identify what is playing.
       return undefined;
     }
-    candidate = { video, reelId: routeId };
+    const reelId = routeId ?? (platform === 'tiktok' ? tiktokFeedReelId(video) : undefined);
+    candidate = { video, reelId };
   }
   return candidate;
 }

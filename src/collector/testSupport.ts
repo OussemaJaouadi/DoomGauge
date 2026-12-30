@@ -51,8 +51,12 @@ export class FakeElement {
   closest(selector: string): FakeElement | null {
     const wantsDialog = selector.includes('dialog');
     const wantsRenderer = selector.includes('ytd-reel-video-renderer');
+    const wantsXg = selector.includes('xgwrapper');
+    const wantsItem = selector.includes('article') || selector.includes('recommend-list-item-container');
     const isMatch = (wantsDialog && (this.tagName === 'DIALOG' || this.getAttribute('role') === 'dialog'))
-      || (wantsRenderer && this.tagName === 'YTD-REEL-VIDEO-RENDERER');
+      || (wantsRenderer && this.tagName === 'YTD-REEL-VIDEO-RENDERER')
+      || (wantsXg && (this.getAttribute('id') ?? '').includes('xgwrapper'))
+      || (wantsItem && (this.tagName === 'ARTICLE' || (this.getAttribute('data-e2e') ?? '').includes('list-item-container') || this.getAttribute('data-e2e') === 'feed-video'));
     if (isMatch) {
       return this;
     }
@@ -69,6 +73,9 @@ export class FakeElement {
     }
     if (selector === 'ytd-reel-video-renderer[video-id]') {
       return this.descendants().filter((element) => element.tagName === 'YTD-REEL-VIDEO-RENDERER' && element.attributes.has('video-id'));
+    }
+    if (selector === 'a[href*="/video/"]') {
+      return this.descendants().filter((element) => element.tagName === 'A' && (element.getAttribute('href') ?? '').includes('/video/'));
     }
     return [];
   }
@@ -97,6 +104,7 @@ export class FakeVideo extends FakeElement {
   muted = false;
   volume = 1;
   playbackRate = 1;
+  currentSrc = '';
 
   constructor() {
     super('VIDEO');

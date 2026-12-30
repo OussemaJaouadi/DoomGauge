@@ -3,30 +3,24 @@
 
 import type { ReactNode } from 'react';
 
-import { DEFAULT_MIRROR_CONFIG, WIND_DOWN_MINUTES, formatWindDownLabel, type MirrorMode, type WindDownMinutes } from '../../../shared/mirror';
+import { DEFAULT_MIRROR_CONFIG, WIND_DOWN_MINUTES, formatWindDownLabel, type MirrorMode, type TrackedPlatforms, type WindDownMinutes } from '../../../shared/mirror';
+import { PLATFORMS } from '../../../shared/visit';
 import { windDownTrackPct } from '../../analysis/sittingState';
+import { copy } from '../../copy';
 import { formatMinutes } from '../../format';
 import { cn } from '../../lib/cn';
+import { PlatformIcon } from '../platformMarks';
 
 export function Switch({ checked, label, onChange }: { checked: boolean; label: string; onChange: (next: boolean) => void }) {
   return (
     <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
+      type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
       className={cn(
         'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none',
         checked ? 'border-foreground bg-foreground' : 'border-border bg-accent',
       )}
     >
-      <span
-        className={cn(
-          'pointer-events-none block h-4 w-4 rounded-full transition-transform duration-150 motion-reduce:transition-none',
-          checked ? 'translate-x-[22px] bg-background' : 'translate-x-[3px] bg-muted-foreground',
-        )}
-      />
+      <span className={cn('pointer-events-none block h-4 w-4 rounded-full transition-transform duration-150 motion-reduce:transition-none', checked ? 'translate-x-[22px] bg-background' : 'translate-x-[3px] bg-muted-foreground')} />
     </button>
   );
 }
@@ -53,18 +47,13 @@ export function SegmentedControl<T extends string | number>({
         const isDisabled = disabled || opt.disabled;
         return (
           <button
-            key={String(opt.value)}
-            type="button"
-            disabled={isDisabled}
-            aria-pressed={opt.value === value}
-            onClick={() => onChange(opt.value)}
+            key={String(opt.value)} type="button" disabled={isDisabled} aria-pressed={opt.value === value} onClick={() => onChange(opt.value)}
             className={cn(
               'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[5px] px-2.5 text-xs tabular-nums transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none',
               opt.value === value ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
             )}
           >
-            {opt.icon}
-            <span>{opt.label}</span>
+            {opt.icon}<span>{opt.label}</span>
           </button>
         );
       })}
@@ -164,6 +153,32 @@ function MirrorThumb({ mode, active }: { mode: MirrorMode; active: boolean }) {
       {mode === 'doorway' ? <div className="absolute inset-x-2.5 bottom-2 h-2 rounded-[2px] bg-foreground/85" /> : null}
       {mode === 'counter' ? <div className="absolute right-1.5 top-1.5 rounded-[2px] bg-foreground px-1 py-0.5 font-mono text-[7px] leading-none text-background">12m</div> : null}
       {mode === 'edge' ? <div className="absolute bottom-0 right-0 top-0 w-[3px] bg-pull-watched" /> : null}
+    </div>
+  );
+}
+
+export function PlatformToggles({ value, onChange }: { value: TrackedPlatforms; onChange: (next: TrackedPlatforms) => void }) {
+  return (
+    <div role="group" aria-label="Tracked platforms" className="flex flex-wrap items-center gap-2">
+      {PLATFORMS.map((p) => {
+        const enabled = value[p];
+        return (
+          <button
+            key={p}
+            type="button"
+            aria-pressed={enabled}
+            onClick={() => onChange({ ...value, [p]: !enabled })}
+            className={cn(
+              'inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border px-3 text-xs transition-colors duration-150 motion-reduce:transition-none',
+              enabled ? 'border-foreground/35 bg-background font-medium text-foreground shadow-xs' : 'border-border bg-accent/40 text-muted-foreground opacity-65 hover:opacity-100 hover:text-foreground',
+            )}
+          >
+            <PlatformIcon platform={p} size={13} />
+            <span>{copy.platforms[p]}</span>
+            <span className={cn('ml-0.5 text-[11px]', enabled ? 'text-foreground' : 'text-muted-foreground/50')} aria-hidden="true">{enabled ? '✓' : '—'}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

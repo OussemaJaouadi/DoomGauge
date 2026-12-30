@@ -2,7 +2,7 @@
 // first/last reel drift, linear regression, and rolling medians.
 
 import { addDays, dayCount, localDateKey, localMidnight } from '../../shared/time';
-import { PLATFORMS, type PlatformValues, type Visit } from '../../shared/visit';
+import { PLATFORMS, zeroValues, type PlatformValues, type Visit } from '../../shared/visit';
 import { median } from './classify';
 import { dayEdges } from './nights';
 
@@ -89,10 +89,10 @@ export function edgeDrift(visits: Visit[]): EdgePoint[] {
 /** Share of active ms per platform in each week; zeros for an empty week. */
 export function platformShareByWeek(slices: WeekSlice[]): { fromDate: string; shares: PlatformValues }[] {
   return slices.map((slice) => {
-    const totals: PlatformValues = { youtube: 0, instagram: 0, facebook: 0 };
+    const totals = zeroValues();
     for (const visit of slice.visits) totals[visit.platform] += visit.activeMs;
     const sum = PLATFORMS.reduce((acc, platform) => acc + totals[platform], 0);
-    const shares: PlatformValues = { youtube: 0, instagram: 0, facebook: 0 };
+    const shares = zeroValues();
     if (sum > 0) for (const platform of PLATFORMS) shares[platform] = totals[platform] / sum;
     return { fromDate: slice.fromDate, shares };
   });

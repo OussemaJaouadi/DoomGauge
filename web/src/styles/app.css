@@ -36,6 +36,7 @@
   --platform-youtube: #b33939;
   --platform-instagram: #6d3eb5;
   --platform-facebook: #2b5fb8;
+  --platform-tiktok: #0e7c86;
   --hover-surface: rgba(16, 20, 28, 0.045);
   --shadow-card: 0 1px 2px rgba(16, 20, 28, 0.05), 0 8px 24px rgba(16, 20, 28, 0.05);
   --shadow-shot: 0 1px 3px rgba(16, 20, 28, 0.08), 0 18px 44px rgba(16, 20, 28, 0.09);
@@ -71,6 +72,7 @@
   --dark-yt: #c95d56;
   --dark-ig: #9c82d6;
   --dark-fb: #6892d9;
+  --dark-tt: #4ab8c4;
   --dark-hover: rgba(232, 236, 242, 0.055);
   --dark-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.35);
   --dark-shadow-shot: 0 1px 3px rgba(0, 0, 0, 0.45), 0 20px 48px rgba(0, 0, 0, 0.42);
@@ -106,6 +108,7 @@
   --platform-youtube: var(--dark-yt);
   --platform-instagram: var(--dark-ig);
   --platform-facebook: var(--dark-fb);
+  --platform-tiktok: var(--dark-tt);
   --hover-surface: var(--dark-hover);
   --shadow-card: var(--dark-shadow-card);
   --shadow-shot: var(--dark-shadow-shot);
@@ -137,6 +140,7 @@
   --platform-youtube: #874f4f;
   --platform-instagram: #6c6182;
   --platform-facebook: #4b5e7c;
+  --platform-tiktok: #4e6f73;
   --syn-key: #4b5e7c;
   --syn-string: #4b6b5d;
   --syn-number: #7d5642;
@@ -164,6 +168,7 @@
   --platform-youtube: #b58080;
   --platform-instagram: #9488ad;
   --platform-facebook: #7c91b2;
+  --platform-tiktok: #7c9da1;
   --syn-key: #8aa0c2;
   --syn-string: #87a896;
   --syn-number: #b8937f;

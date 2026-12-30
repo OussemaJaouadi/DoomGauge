@@ -29,6 +29,7 @@
   --color-youtube: var(--platform-youtube);
   --color-instagram: var(--platform-instagram);
   --color-facebook: var(--platform-facebook);
+  --color-tiktok: var(--platform-tiktok);
   --color-watched: var(--watched);
   --color-skipped: var(--skipped);
   --color-pull-watched: var(--pull-watched);

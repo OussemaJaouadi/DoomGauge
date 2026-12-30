@@ -23,11 +23,12 @@ function parsePlatforms(label: string): PlatformKey[] {
   if (label.includes('YT') || label.includes('YouTube')) out.push('youtube');
   if (label.includes('IG') || label.includes('Instagram')) out.push('instagram');
   if (label.includes('FB') || label.includes('Facebook')) out.push('facebook');
+  if (label.includes('TT') || label.includes('TikTok')) out.push('tiktok');
   return out.length > 0 ? out : ['youtube'];
 }
 
 function platformCssColor(p: PlatformKey): string {
-  return p === 'youtube' ? 'var(--platform-youtube)' : p === 'instagram' ? 'var(--platform-instagram)' : 'var(--platform-facebook)';
+  return `var(--platform-${p})`;
 }
 
 function spillMinutes(sitting: SpecimenSitting, windDown: number): number {
@@ -142,7 +143,7 @@ export function WeightHero({ quietMode }: { quietMode: boolean }) {
             See how reels actually sit in your day.
           </h1>
           <p className="m-0 max-w-[56ch] text-pretty text-base leading-relaxed text-muted-foreground sm:text-[17px]">
-            A local browser extension for YouTube Shorts, Instagram Reels, and Facebook Reels — prebuilt for Chrome, Firefox, Edge, and Safari.
+            A local browser extension for YouTube Shorts, Instagram Reels, Facebook Reels, and TikTok — prebuilt for Chrome, Firefox, Edge, and Safari.
           </p>
         </div>
 

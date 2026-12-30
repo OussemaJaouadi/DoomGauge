@@ -168,7 +168,7 @@ export function TrendsPage({ visits, runs: prebuiltRuns, runsByDate: prebuiltByD
           <VulnerabilityMatrixChart matrix={stats.matrix} />
         </ChartCard>
         <ChartCard title="Where sittings start & stay" meta={`${stats.flow.totalHops} switches`}>
-          <PlatformFlowChart flow={stats.flow} />
+          <PlatformFlowChart flow={stats.flow} trackedPlatforms={config.platforms} />
         </ChartCard>
         <ChartCard title="Day after late reels" meta={`${stats.tax.calm.length + stats.tax.late.length} paired days`} center>
           <NextDayTaxChart tax={stats.tax} />

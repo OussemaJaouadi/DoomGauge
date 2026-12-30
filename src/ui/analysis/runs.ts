@@ -2,7 +2,7 @@
 
 import { DEFAULT_MIRROR_CONFIG, REBOUND_MS } from '../../shared/mirror';
 import { localDateKey } from '../../shared/time';
-import { PLATFORMS, type EndCause, type EntryRoute, type Platform, type PlatformValues, type Visit } from '../../shared/visit';
+import { PLATFORMS, zeroValues, type EndCause, type EntryRoute, type Platform, type PlatformValues, type Visit } from '../../shared/visit';
 import { classify, median, visitEnd, type VisitClass } from './classify';
 
 /** A visit starting within this of the previous visit's end continues the run. */
@@ -164,7 +164,7 @@ export function reboundCount(runs: Run[]): number {
 }
 
 export function firstPlatformCounts(runs: Run[]): PlatformValues {
-  const counts: PlatformValues = { youtube: 0, instagram: 0, facebook: 0 };
+  const counts = zeroValues();
   for (const run of runs) {
     counts[run.firstPlatform] += 1;
   }
@@ -173,7 +173,7 @@ export function firstPlatformCounts(runs: Run[]): PlatformValues {
 
 /** Active ms per platform across runs, for a donut. */
 export function platformActive(visits: Visit[]): PlatformValues {
-  const totals: PlatformValues = { youtube: 0, instagram: 0, facebook: 0 };
+  const totals = zeroValues();
   for (const visit of visits) {
     totals[visit.platform] += visit.activeMs;
   }

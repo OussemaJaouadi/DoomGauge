@@ -15,7 +15,7 @@ import {
 } from '../shared/messages';
 import { messageType } from '../shared/parseRequest';
 import { DEFAULT_MIRROR_CONFIG, parseMirrorConfig, type ExitMode, type MirrorConfig } from '../shared/mirror';
-import { platformForUrl, reelIdFromUrl } from '../shared/platforms';
+import { isReelSurfaceUrl, platformForUrl, reelIdFromUrl } from '../shared/platforms';
 import { QUICK_SKIP_MS, type EndCause, type EntryRoute, type Platform, type VisitStatus } from '../shared/visit';
 
 export const SAMPLE_MS = 500;
@@ -138,6 +138,7 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
   // Media state.
   const buffering = new WeakSet<HTMLVideoElement>();
   let mirrorConfig: MirrorConfig = { ...DEFAULT_MIRROR_CONFIG };
+  let platformEnabled = mirrorConfig.platforms[platform];
   const handleLeave = (exitMode: ExitMode) => {
     void sendWithTimeout(env, { type: 'mirror:leave', exitMode }).then((response) => {
       if (response.ok && 'action' in response && (response.action === 'blank' || response.action === 'fallback-blank')) {
@@ -156,10 +157,38 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
   let lastMirrorFetch = -Infinity;
   let mirrorFetchBusy = false;
 
-  const unsubscribeMirror = env.onMirrorChanged?.((next) => {
+  function disablePlatform(): void {
+    platformEnabled = false;
+    activeVideo = undefined;
+    activeSrc = '';
+    finishVisit('completed', 'left');
+    setObserving(false);
+    mirror.update({
+      onReel: false,
+      activeMs: 0,
+      reels: 0,
+      fastSkips: 0,
+      fastSkipStreak: 0,
+      hops: 0,
+      muted: false,
+      nowMs: env.wall(),
+      sittingId,
+    });
+  }
+
+  function applyMirrorConfig(next: MirrorConfig): void {
+    const wasEnabled = platformEnabled;
     mirrorConfig = next;
     mirror.setConfig(next);
-  });
+    if (!next.platforms[platform]) {
+      disablePlatform();
+      return;
+    }
+    platformEnabled = true;
+    if (!wasEnabled) tick();
+  }
+
+  const unsubscribeMirror = env.onMirrorChanged?.(applyMirrorConfig);
 
   function refreshMirrorConfig(): void {
     const monoNow = env.mono();
@@ -172,10 +201,7 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       mirrorFetchBusy = false;
       if (!stopped && response.ok && 'config' in response) {
         const parsed = parseMirrorConfig(response.config);
-        if (parsed) {
-          mirrorConfig = parsed;
-          mirror.setConfig(parsed);
-        }
+        if (parsed) applyMirrorConfig(parsed);
       }
     });
   }
@@ -194,6 +220,10 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
   const outbox = new Outbox(
     (visit, droppedSinceAck) => sendWithTimeout(env, { type: 'visit:save', visit, droppedSinceAck }),
     (ack) => {
+      if (ack.tracked === false) {
+        disablePlatform();
+        return;
+      }
       grantLease(ack.focused);
       if (ack.sitting) {
         swSitting = ack.sitting;
@@ -222,6 +252,10 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
     void sendWithTimeout(env, { type: 'focus:check' }).then((response) => {
       focusCheckBusy = false;
       if (stopped || !response.ok || !('focused' in response)) {
+        return;
+      }
+      if ('tracked' in response && response.tracked === false) {
+        disablePlatform();
         return;
       }
       grantLease(response.focused);
@@ -328,15 +362,19 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
 
   let cachedUrl: string | undefined;
   let cachedRouteId: string | undefined;
+  let cachedOnSurface = false;
   let observing = false;
+  let activeVideo: HTMLVideoElement | undefined;
+  let activeSrc = '';
 
-  function currentRouteId(): string | undefined {
+  function readRoute(): { routeId: string | undefined; onSurface: boolean } {
     const href = doc.location.href;
     if (href !== cachedUrl) {
       cachedUrl = href;
       cachedRouteId = reelIdFromUrl(platform, href);
+      cachedOnSurface = cachedRouteId !== undefined || isReelSurfaceUrl(platform, href);
     }
-    return cachedRouteId;
+    return { routeId: cachedRouteId, onSurface: cachedOnSurface };
   }
 
   function setObserving(active: boolean): void {
@@ -355,12 +393,13 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
   }
 
   function tick(): void {
-    if (stopped) {
+    if (stopped || !platformEnabled) {
+      if (!platformEnabled) setObserving(false);
       return;
     }
-    const routeId = currentRouteId();
-    setObserving(routeId !== undefined);
-    if (routeId === undefined) {
+    const { routeId, onSurface } = readRoute();
+    setObserving(onSurface);
+    if (!onSurface) {
       wasOffReel = true;
     } else if (wasOffReel) {
       if (entry === undefined) entry = 'feed';
@@ -373,13 +412,26 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
       pendingRoute = routeId;
       lastRouteId = routeId;
     }
-    const current = timer.current;
-    if (current && current.reelId !== routeId) {
-      finishVisit('completed', routeId === undefined ? 'left' : endedSeen ? 'ended' : 'next');
-    }
-    const candidate: ReelCandidate | undefined = routeId && doc.visibilityState !== 'hidden'
+    const candidate: ReelCandidate | undefined = onSurface && doc.visibilityState !== 'hidden'
       ? findReel(platform, doc, env.viewport())
       : undefined;
+    const current = timer.current;
+    if (current) {
+      const switchedByRoute = !onSurface || (routeId !== undefined && current.reelId !== routeId);
+      const switchedByFeed = !switchedByRoute && candidate !== undefined && (
+        (candidate.reelId !== undefined && current.reelId !== candidate.reelId)
+        || (candidate.reelId === undefined && current.reelId !== undefined)
+        || (candidate.reelId === undefined && activeVideo !== undefined && (
+          candidate.video !== activeVideo
+          || (activeSrc !== '' && candidate.video.currentSrc !== '' && candidate.video.currentSrc !== activeSrc)
+        ))
+      );
+      if (switchedByRoute || switchedByFeed) {
+        activeVideo = undefined;
+        activeSrc = '';
+        finishVisit('completed', !onSurface ? 'left' : endedSeen ? 'ended' : 'next');
+      }
+    }
     if (!candidate) {
       progress = undefined;
       loopTrack = undefined;
@@ -387,7 +439,7 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
         snapshotSoon();
       }
       mirror.update({
-        onReel: routeId !== undefined,
+        onReel: onSurface,
         activeMs: Math.max(swSitting?.activeMs ?? 0, sittingBaseMs + (timer.current?.activeMs ?? 0)),
         reels: Math.max(swSitting?.reels ?? 0, sittingReels),
         fastSkips: Math.max(swSitting?.fastSkips ?? 0, sittingFastSkips),
@@ -425,6 +477,8 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
         entry = undefined;
       }
       timer.begin(platform, candidate.reelId, facts);
+      activeVideo = candidate.video;
+      activeSrc = candidate.video.currentSrc ?? '';
       passes = 0;
       pendingRoute = undefined;
     }
@@ -487,7 +541,7 @@ export function startCollector(platform: Platform, env: CollectorEnvironment = b
         timer.recordSeek();
       }
     }
-    if (!observing && !timer.current && currentRouteId() === undefined) {
+    if (!observing && !timer.current && !readRoute().onSurface) {
       return;
     }
     tick();

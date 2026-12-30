@@ -12,7 +12,7 @@ import { copy } from '../copy';
 import { formatClock, formatDuration } from '../format';
 import { cn } from '../lib/cn';
 import type { RibbonMode } from '../settings';
-import { PlatformIcon, platformColor } from './platformMarks';
+import { PlatformIcon, platformCode, platformColor } from './platformMarks';
 
 const DAY_MS = 24 * 60 * 60_000;
 const CLOCK_LABELS = ['00', '06', '12', '18', '24'];
@@ -31,7 +31,7 @@ interface WeightRibbonProps {
 export function sittingPlatformLabel(sitting: SittingWeight): string {
   const unique = sitting.run.platforms;
   if (unique.length <= 1) return copy.platforms[sitting.run.firstPlatform];
-  return unique.map((p) => (p === 'youtube' ? 'YT' : p === 'instagram' ? 'IG' : 'FB')).join(' → ');
+  return unique.map((p) => platformCode(p)).join(' → ');
 }
 
 function sittingBarColor(sitting: SittingWeight): string {

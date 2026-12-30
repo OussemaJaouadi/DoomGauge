@@ -1,0 +1,12 @@
+import { defineContentScript } from 'wxt/utils/define-content-script';
+
+import { startCollector } from '../collector/collector';
+
+export default defineContentScript({
+  matches: ['https://www.tiktok.com/*'],
+  runAt: 'document_idle',
+  main(context) {
+    const stop = startCollector('tiktok');
+    context.onInvalidated(stop);
+  },
+});

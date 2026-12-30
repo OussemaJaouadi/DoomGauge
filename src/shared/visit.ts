@@ -1,7 +1,7 @@
 // The one record for a viewed reel, plus the shapes derived from it.
 // Everything that crosses the collector → background → UI boundary is defined here.
 
-export const PLATFORMS = ['youtube', 'instagram', 'facebook'] as const;
+export const PLATFORMS = ['youtube', 'instagram', 'facebook', 'tiktok'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export const VISIT_STATUSES = ['open', 'completed', 'interrupted'] as const;
@@ -131,5 +131,5 @@ export function isPlatform(value: unknown): value is Platform {
 export type PlatformValues = Record<Platform, number>;
 
 export function zeroValues(): PlatformValues {
-  return { youtube: 0, instagram: 0, facebook: 0 };
+  return { youtube: 0, instagram: 0, facebook: 0, tiktok: 0 };
 }

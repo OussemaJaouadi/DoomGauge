@@ -12,7 +12,7 @@ import { cn } from '../../lib/cn';
 import { OPEN_ON, type OpenOn, type Settings } from '../../settings';
 import { THEME_PREFERENCES, type ThemePreference } from '../../theme';
 import { useTheme } from '../../ThemeSwitch';
-import { MirrorModeCards, SegmentedControl, Switch, WindDownDial, type SegmentOption } from './SettingsControls';
+import { MirrorModeCards, PlatformToggles, SegmentedControl, Switch, WindDownDial, type SegmentOption } from './SettingsControls';
 import { SettingsDataRows } from './SettingsDataRows';
 import { IconBell, IconContrast, IconEye, IconHome, IconMonitor, IconMoon, IconPause, IconRuler, IconSun, IconTimer } from './SettingsIcons';
 
@@ -97,12 +97,11 @@ export function SettingsPage(props: SettingsPageProps) {
   return (
     <div className="flex flex-col gap-8">
       <h1 className="sr-only">Settings</h1>
-      <Group title="Calibration" code="01">
-        <Row
-          icon={<IconMoon />}
-          title="Wind-down cutoff"
-          hint="Marks reels played past this hour. Red tick is your typical last reel."
-        >
+      <Group title="Tracking & calibration" code="01">
+        <Row icon={<IconEye />} title="Tracked platforms" hint="Only checked platforms are recorded. Past history stays intact.">
+          <PlatformToggles value={mirror.platforms} onChange={(platforms) => onMirror({ platforms })} />
+        </Row>
+        <Row icon={<IconMoon />} title="Wind-down cutoff" hint="Marks reels played past this hour. Red tick is your typical last reel.">
           <WindDownDial value={mirror.windDownMinutes} medianLastMin={medianLastMin} onChange={(windDownMinutes) => onMirror({ windDownMinutes })} />
         </Row>
 

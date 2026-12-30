@@ -25,6 +25,7 @@ export default defineConfig({
       'https://www.youtube.com/*',
       'https://www.instagram.com/*',
       'https://www.facebook.com/*',
+      'https://www.tiktok.com/*',
     ],
     icons: {
       '16': 'icons/icon-16.png',

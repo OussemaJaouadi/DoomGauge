@@ -33,6 +33,7 @@ const REEL_TAB_URLS = [
   'https://www.youtube.com/*',
   'https://www.instagram.com/*',
   'https://www.facebook.com/*',
+  'https://www.tiktok.com/*',
 ];
 
 function broadcastMirror(config: MirrorConfig): void {

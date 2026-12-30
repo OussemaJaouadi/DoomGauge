@@ -20,7 +20,7 @@ export const Route = createRootRoute({
       {
         property: 'og:description',
         content:
-          'Local-only MV3 extension for Chrome, Firefox, Edge, and Safari measuring YouTube Shorts, Instagram Reels, and Facebook Reels with alarms-only permission.',
+          'Local-only MV3 extension for Chrome, Firefox, Edge, and Safari measuring YouTube Shorts, Instagram Reels, Facebook Reels, and TikTok with alarms-only permission.',
       },
       { property: 'og:type', content: 'website' },
       { name: 'theme-color', content: '#f2f4f7' },

@@ -251,6 +251,7 @@ describe('mirror:get, mirror:set, markers, import & delete', () => {
         sessionGapMs: 180_000,
         exitMode: 'previous-tab',
         toolbarCue: false,
+        platforms: { youtube: true, instagram: true, facebook: true, tiktok: true },
       },
     });
 
@@ -262,10 +263,19 @@ describe('mirror:get, mirror:set, markers, import & delete', () => {
       sessionGapMs: 300_000 as const,
       exitMode: 'close-tab' as const,
       toolbarCue: true,
+      platforms: { youtube: true, instagram: true, facebook: true, tiktok: false },
     };
     expect(await handler.handle({ type: 'mirror:set', config: next }, collector())).toMatchObject({ ok: false, code: 'invalid-request' });
     expect(await handler.handle({ type: 'mirror:set', config: next }, appTab())).toEqual({ ok: true, config: next });
     expect(await handler.handle({ type: 'mirror:get' }, collector())).toEqual({ ok: true, config: next });
+
+    // Disabled platform gets tracked: false on focus:check and is never stored on visit:save.
+    const tiktokSender = collector({ url: 'https://www.tiktok.com/foryou', origin: 'https://www.tiktok.com' });
+    expect(await handler.handle({ type: 'focus:check' }, tiktokSender)).toEqual({ ok: true, focused: false, tracked: false });
+    const ttVisit = visitFixture({ platform: 'tiktok' });
+    expect(await handler.handle(save(ttVisit), tiktokSender)).toEqual({ ok: true, focused: false, revision: ttVisit.revision, tracked: false });
+    const stored = await handler.handle({ type: 'visits:query' }, appTab());
+    expect((stored as { visits: Visit[] }).visits).toHaveLength(0);
   });
 
   test('day markers, JSON import merge, delete, and store stats work end-to-end', async () => {

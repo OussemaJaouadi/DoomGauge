@@ -3,8 +3,9 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 
+import type { TrackedPlatforms } from '../../../shared/mirror';
 import { addDays, dayCount } from '../../../shared/time';
-import type { Platform } from '../../../shared/visit';
+import { PLATFORMS, type Platform } from '../../../shared/visit';
 import type { Run } from '../../analysis/runs';
 import { isHuntingSitting } from '../../analysis/sittingState';
 import type { SittingWeight } from '../../analysis/sittingWeight';
@@ -20,14 +21,9 @@ import { SittingDetail } from './SittingDetail';
 import { SittingsFilterBar, type SignalFilter } from './SittingsFilterBar';
 
 interface SittingsPageProps {
-  runsByDate: Map<string, Run[]>;
-  anchorDate: string;
-  rangeKind: AppRangeKind;
-  platform?: Platform;
-  windDownMinutes: number;
-  pullThresholdMs: number;
-  onRangeKind: (kind: AppRangeKind) => void;
-  onPlatform: (platform?: Platform) => void;
+  runsByDate: Map<string, Run[]>; anchorDate: string; rangeKind: AppRangeKind;
+  platform?: Platform; trackedPlatforms?: TrackedPlatforms; windDownMinutes: number; pullThresholdMs: number;
+  onRangeKind: (kind: AppRangeKind) => void; onPlatform: (platform?: Platform) => void;
   onDeleteSitting: (ids: string[]) => Promise<void>;
 }
 
@@ -42,7 +38,7 @@ function matchesSignal(sitting: SittingWeight, filter: SignalFilter): boolean {
   return true;
 }
 
-export function SittingsPage({ runsByDate, anchorDate, rangeKind, platform, windDownMinutes, pullThresholdMs, onRangeKind, onPlatform, onDeleteSitting }: SittingsPageProps) {
+export function SittingsPage({ runsByDate, anchorDate, rangeKind, platform, trackedPlatforms, windDownMinutes, pullThresholdMs, onRangeKind, onPlatform, onDeleteSitting }: SittingsPageProps) {
   const [signalFilter, setSignalFilter] = useState<SignalFilter>('all');
   const [expandedId, setExpandedId] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(0);
@@ -69,6 +65,13 @@ export function SittingsPage({ runsByDate, anchorDate, rangeKind, platform, wind
     () => (platform ? allWindowSittings.filter((s) => s.run.platforms.includes(platform)) : allWindowSittings),
     [allWindowSittings, platform],
   );
+
+  const visiblePlatforms = useMemo(() => {
+    if (!trackedPlatforms) return PLATFORMS;
+    const seen = new Set<Platform>();
+    for (const s of allWindowSittings) for (const p of s.run.platforms) seen.add(p);
+    return PLATFORMS.filter((p) => trackedPlatforms[p] || seen.has(p) || p === platform);
+  }, [trackedPlatforms, allWindowSittings, platform]);
 
   const counts = useMemo(() => ({
     all: platformSittings.length,
@@ -117,14 +120,8 @@ export function SittingsPage({ runsByDate, anchorDate, rangeKind, platform, wind
         <div className="inline-flex items-center gap-0.5 rounded-md border bg-accent/65 p-0.5 text-xs" role="group" aria-label="Range">
           {RANGE_KINDS.map((kind) => (
             <button
-              key={kind}
-              type="button"
-              onClick={() => onRangeKind(kind)}
-              aria-pressed={rangeKind === kind}
-              className={cn(
-                'h-7 cursor-pointer rounded-[5px] px-2.5 text-xs transition-colors motion-reduce:transition-none',
-                rangeKind === kind ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
-              )}
+              key={kind} type="button" onClick={() => onRangeKind(kind)} aria-pressed={rangeKind === kind}
+              className={cn('h-7 cursor-pointer rounded-[5px] px-2.5 text-xs transition-colors motion-reduce:transition-none', rangeKind === kind ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
             >
               {copy.ranges[kind]}
             </button>
@@ -136,7 +133,7 @@ export function SittingsPage({ runsByDate, anchorDate, rangeKind, platform, wind
       <div className="rounded-[14px] border bg-accent/35 p-1.5">
         <div className="overflow-hidden rounded-[10px] border bg-background">
           <div className="border-b bg-accent/25 px-4 py-3">
-            <SittingsFilterBar signalFilter={signalFilter} counts={counts} platform={platform} onSignalFilter={setSignalFilter} onPlatform={onPlatform} />
+            <SittingsFilterBar signalFilter={signalFilter} counts={counts} platform={platform} platforms={visiblePlatforms} onSignalFilter={setSignalFilter} onPlatform={onPlatform} />
           </div>
 
           {sittings.length === 0 ? (

@@ -21,7 +21,7 @@ export const copy = {
   noPlayback: 'No reel playback recorded.',
   selectSittingHint: 'Click a block to inspect it.',
   emptyToday: 'No reel playback recorded.',
-  emptyHint: 'Plays on YouTube Shorts, Instagram Reels, and Facebook Reels appear here.',
+  emptyHint: 'Plays on YouTube Shorts, Instagram Reels, Facebook Reels, and TikTok appear here.',
   errorTitle: 'Could not read local data',
   errorHint: 'Check that the extension background worker is active and retry.',
   savingIssuesTitle: 'Some snapshots were dropped',
@@ -36,6 +36,7 @@ export const copy = {
     youtube: 'YouTube',
     instagram: 'Instagram',
     facebook: 'Facebook',
+    tiktok: 'TikTok',
   } satisfies Record<Platform, string>,
 
   ranges: {

@@ -18,7 +18,7 @@ Direction: **The Weight Canvas**. Proportional sitting mass (`Weight`) and true 
 | `--watched` / `--skipped` | Settled playback vs. `<3s` fast skips |
 | `--pull-watched` / `--pull-skipped` | Deep pulls (`≥15m` or personal `p75` ruler) |
 | `--bedtime` | Past personal wind-down cutoff (`Off` or `22:00..04:00`) |
-| `--platform-youtube` / `-instagram` / `-facebook` | Platform map in Trends |
+| `--platform-youtube` / `-instagram` / `-facebook` / `-tiktok` | Platform map in Patterns & Sittings |
 | `data-quiet="true"` | Desaturated matte slate/ochre overrides for headache days |
 
 - Hand-written SVG charts and hairline borders; zero glow, gradients, or floating shadows.

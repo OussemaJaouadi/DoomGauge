@@ -19,7 +19,7 @@ const SLEEP_DETENTS: readonly DetentOption<number>[] = [
 
 const MANIFEST_SCOPES = [
   { id: 'permissions', label: 'alarms only', needle: '"permissions"' },
-  { id: 'hosts', label: '3 reel hosts', needle: 'host_permissions' },
+  { id: 'hosts', label: '4 reel hosts', needle: 'host_permissions' },
   { id: 'commands', label: 'Alt+Shift+D', needle: 'Alt+Shift+D' },
 ] as const;
 

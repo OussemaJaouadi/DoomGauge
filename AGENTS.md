@@ -1,6 +1,6 @@
 # DoomGauge
 
-- Personal Chrome extension; YouTube Shorts, Instagram Reels, Facebook Reels.
+- Personal Chrome/Firefox/Edge/Safari extension; YouTube Shorts, Instagram Reels, Facebook Reels, TikTok.
 - Counts reel visits and focused active time per platform and local day. Local only. Observation, not control.
 
 ## How to work (spec-driven)

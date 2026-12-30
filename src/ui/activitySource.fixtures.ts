@@ -18,7 +18,7 @@ import { PLATFORMS, emptyRollup, isQuickSkip, type ActivityData, type DayRollup,
 const HISTORY_DAYS = 60;
 /** Weight per hour for where a run starts: lunch and late evening dominate. */
 const HOUR_WEIGHTS = [2, 1, 0, 0, 0, 0, 0, 3, 6, 4, 2, 2, 7, 6, 2, 1, 2, 4, 3, 3, 4, 9, 10, 6];
-const PLATFORM_WEIGHTS: [Platform, number][] = [['instagram', 0.55], ['youtube', 0.38], ['facebook', 0.07]];
+const PLATFORM_WEIGHTS: [Platform, number][] = [['instagram', 0.42], ['youtube', 0.32], ['tiktok', 0.2], ['facebook', 0.06]];
 
 function seeded(seed: number): () => number {
   let state = (seed % 2_147_483_646) + 1;

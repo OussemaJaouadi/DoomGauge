@@ -2,6 +2,7 @@
 // Persisted in IndexedDB `meta` so extension pages, worker, and collectors share one source of truth.
 
 import { isDateKey, localMidnight } from './time';
+import { PLATFORMS, type Platform } from './visit';
 
 /** Continuous sitting length that marks a deep pull rather than a short break. */
 export const DEEP_PULL_MS = 15 * 60_000;
@@ -24,22 +25,21 @@ export type AirlockMinutes = (typeof AIRLOCK_MINUTES)[number];
 
 /** 0 = Off; 22:00..04:00 (24*60..28*60) to support delayed sleep phases cleanly. */
 export const WIND_DOWN_MINUTES = [
-  0,
-  22 * 60,
-  22 * 60 + 30,
-  23 * 60,
-  23 * 60 + 30,
-  24 * 60,
-  25 * 60,
-  26 * 60,
-  27 * 60,
-  28 * 60,
+  0, 22 * 60, 22 * 60 + 30, 23 * 60, 23 * 60 + 30, 24 * 60, 25 * 60, 26 * 60, 27 * 60, 28 * 60,
 ] as const;
 export type WindDownMinutes = (typeof WIND_DOWN_MINUTES)[number];
 
 export const DAY_MARKERS = ['headache', 'low-energy', 'travel', 'deadline'] as const;
 export type DayMarker = (typeof DAY_MARKERS)[number];
 export type DayMarkers = Record<string, DayMarker>;
+export type TrackedPlatforms = Record<Platform, boolean>;
+
+export const DEFAULT_TRACKED_PLATFORMS: TrackedPlatforms = {
+  youtube: true,
+  instagram: true,
+  facebook: true,
+  tiktok: true,
+};
 
 export interface MirrorConfig {
   mode: MirrorMode;
@@ -49,6 +49,7 @@ export interface MirrorConfig {
   sessionGapMs: SessionGapMs;
   exitMode: ExitMode;
   toolbarCue: boolean;
+  platforms: TrackedPlatforms;
 }
 
 export const DEFAULT_MIRROR_CONFIG: MirrorConfig = {
@@ -59,7 +60,22 @@ export const DEFAULT_MIRROR_CONFIG: MirrorConfig = {
   sessionGapMs: 180_000,
   exitMode: 'previous-tab',
   toolbarCue: false,
+  platforms: { ...DEFAULT_TRACKED_PLATFORMS },
 };
+
+function parseTrackedPlatforms(value: unknown): TrackedPlatforms | undefined {
+  if (value === undefined) return { ...DEFAULT_TRACKED_PLATFORMS };
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  const out = { ...DEFAULT_TRACKED_PLATFORMS };
+  for (const p of PLATFORMS) {
+    if (raw[p] !== undefined) {
+      if (typeof raw[p] !== 'boolean') return undefined;
+      out[p] = raw[p];
+    }
+  }
+  return out;
+}
 
 export function parseMirrorConfig(value: unknown): MirrorConfig | undefined {
   if (typeof value !== 'object' || value === null) {
@@ -111,9 +127,9 @@ export function parseMirrorConfig(value: unknown): MirrorConfig | undefined {
   }
 
   const rawToolbar = record.toolbarCue;
-  if (rawToolbar !== undefined && typeof rawToolbar !== 'boolean') {
-    return undefined;
-  }
+  if (rawToolbar !== undefined && typeof rawToolbar !== 'boolean') return undefined;
+  const platforms = parseTrackedPlatforms(record.platforms);
+  if (!platforms) return undefined;
 
   return {
     mode,
@@ -123,6 +139,7 @@ export function parseMirrorConfig(value: unknown): MirrorConfig | undefined {
     sessionGapMs,
     exitMode,
     toolbarCue: rawToolbar ?? DEFAULT_MIRROR_CONFIG.toolbarCue,
+    platforms,
   };
 }
 

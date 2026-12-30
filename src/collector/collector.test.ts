@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { CHECKPOINT_MS, startCollector } from './collector';
 import { createHarness, mountPlayer, savedVisits, type Harness } from './testSupport';
+import { DEFAULT_MIRROR_CONFIG } from '../shared/mirror';
 import { parseVisit } from '../shared/parseVisit';
 import { spanTotal } from '../shared/visit';
 
@@ -297,5 +298,66 @@ describe('visit kinematics and metadata', () => {
     expect(ordered[0]!.seeks).toBe(1);
     expect(ordered[0]!.mutedMs).toBeGreaterThanOrEqual(1_500);
     expect(ordered[1]!.entry).toBe('feed');
+  });
+
+  test('TikTok vertical feed splits visits on DOM id change and on recycled/swapped video without DOM id', async () => {
+    const harness = createHarness();
+    harness.document.location.href = 'https://www.tiktok.com/foryou';
+    const first = mountPlayer(harness.document);
+    first.player.setAttribute('id', 'xgwrapper-0-7400000000000000001');
+    const stop = startCollector('tiktok', harness.env);
+    await harness.settle();
+    await harness.advance(2_500);
+
+    // Scroll to next TikTok card with a different xgwrapper id (URL stays /foryou).
+    first.video.top = -200;
+    const second = mountPlayer(harness.document);
+    second.player.setAttribute('id', 'xgwrapper-0-7400000000000000002');
+    await harness.advance(2_500);
+
+    // Scroll to a third video with no DOM id at all -> still splits by video element identity.
+    second.video.top = -200;
+    const third = mountPlayer(harness.document);
+    third.video.currentSrc = 'blob:https://www.tiktok.com/video-3';
+    await harness.advance(2_500);
+
+    stop();
+    await harness.settle();
+
+    const ordered = [...new Map(savedVisits(harness.sent).map((visit) => [visit.id, visit])).values()].sort((a, b) => a.startedAt - b.startedAt);
+    expect(ordered).toHaveLength(3);
+    expect(ordered.map((v) => v.platform)).toEqual(['tiktok', 'tiktok', 'tiktok']);
+    expect(ordered.map((v) => v.reelId)).toEqual(['7400000000000000001', '7400000000000000002', undefined]);
+    expect(ordered.map((v) => v.status)).toEqual(['completed', 'completed', 'interrupted']);
+    for (const v of ordered) {
+      expect(parseVisit(v, harness.now())).toBeDefined();
+    }
+  });
+
+  test('unchecking a platform in Settings stops recording live and resumes when re-enabled', async () => {
+    const { harness, stop } = await playingReel();
+    await harness.advance(2_000);
+    const beforeDisable = savedVisits(harness.sent).length;
+    expect(beforeDisable).toBeGreaterThan(0);
+
+    // Toggle Instagram off live via mirror:changed -> finishes open visit, then records nothing.
+    harness.pushMirror({
+      ...DEFAULT_MIRROR_CONFIG,
+      platforms: { youtube: true, instagram: false, facebook: true, tiktok: true },
+    });
+    await harness.settle();
+    const afterDisable = savedVisits(harness.sent).length;
+    expect(savedVisits(harness.sent).at(-1)?.status).toBe('completed');
+    await harness.advance(6_000);
+    expect(savedVisits(harness.sent).length).toBe(afterDisable);
+
+    // Re-enable Instagram -> starts a fresh visit.
+    harness.pushMirror({
+      ...DEFAULT_MIRROR_CONFIG,
+      platforms: { youtube: true, instagram: true, facebook: true, tiktok: true },
+    });
+    await harness.advance(2_000);
+    expect(savedVisits(harness.sent).length).toBeGreaterThan(afterDisable);
+    stop();
   });
 });

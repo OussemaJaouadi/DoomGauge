@@ -23,7 +23,7 @@ flowchart LR
 
 ## Data flow
 
-- **Permissions:** `alarms` only, plus host permissions strictly on `www.youtube.com`, `www.instagram.com`, and `www.facebook.com`. Zero `tabs`, `history`, `storage`, or network permissions.
+- **Permissions:** `alarms` only, plus host permissions strictly on `www.youtube.com`, `www.instagram.com`, `www.facebook.com`, and `www.tiktok.com`. Zero `tabs`, `history`, `storage`, or network permissions.
 - **Collection:** Collector samples every 500 ms and on media/visibility/focus/route events, recording `Visit` facts (`passes`, `back`, SPA `entry`, `endCause`, `rate`, effective `mutedMs`, `loops`, `seeks`).
 - **Unified Sitting Spine & Opaque Context:** The service worker tracks `tabId`-only focus switches (zero URLs/titles) for `switchBurst`, `returnedSameTab`, and Safe Exit (`previous-tab`), and returns live cross-platform sitting totals (`YT → IG → FB`) piggybacked on `visit:save` / `focus:check` ACKs.
 - **Single-source config:** `MirrorConfig` (including `windDownMinutes` and `sessionGapMs`) and `DayMarkers` live in IndexedDB `meta`; updates broadcast `mirror:changed` to open tabs immediately.

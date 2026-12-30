@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { findReel, visibleFraction } from './detector';
 import { FakeDocument, FakeElement, FakeVideo, mountPlayer } from './testSupport';
 
+import type { Platform } from '../shared/visit';
+
 const VIEWPORT = { width: 100, height: 100 };
 
 function doc(href: string): FakeDocument {
@@ -11,7 +13,7 @@ function doc(href: string): FakeDocument {
   return document;
 }
 
-function find(document: FakeDocument, platform: 'youtube' | 'instagram' | 'facebook' = 'instagram') {
+function find(document: FakeDocument, platform: Platform = 'instagram') {
   return findReel(platform, document as unknown as Document, VIEWPORT);
 }
 
@@ -141,5 +143,42 @@ describe('findReel', () => {
     expect(find(document, 'youtube')).toBeUndefined();
     other.remove();
     expect(find(document, 'youtube')?.video).toBe(video as unknown as HTMLVideoElement);
+  });
+
+  test('TikTok: resolves direct video routes, xgwrapper ids, and feed links; rejects non-feed pages', () => {
+    const direct = doc('https://www.tiktok.com/@creator/video/7412345678901234567');
+    const directMounted = mountPlayer(direct);
+    expect(find(direct, 'tiktok')).toEqual({ video: directMounted.video as unknown as HTMLVideoElement, reelId: '7412345678901234567' });
+
+    const xgDoc = doc('https://www.tiktok.com/foryou');
+    const xgWrap = new FakeElement('DIV');
+    xgWrap.setAttribute('id', 'xgwrapper-0-7499988877766655544');
+    const xgVideo = new FakeVideo();
+    xgWrap.append(xgVideo);
+    xgDoc.body.append(xgWrap);
+    xgDoc.hit = xgVideo;
+    expect(find(xgDoc, 'tiktok')).toEqual({ video: xgVideo as unknown as HTMLVideoElement, reelId: '7499988877766655544' });
+
+    const linkDoc = doc('https://www.tiktok.com/');
+    const article = new FakeElement('ARTICLE');
+    const player = new FakeElement('DIV');
+    const linkVideo = new FakeVideo();
+    const link = new FakeElement('A');
+    link.setAttribute('href', 'https://www.tiktok.com/@alice/video/7400011122233344455');
+    player.append(linkVideo);
+    article.append(player).append(link);
+    linkDoc.body.append(article);
+    linkDoc.hit = linkVideo;
+    expect(find(linkDoc, 'tiktok')).toEqual({ video: linkVideo as unknown as HTMLVideoElement, reelId: '7400011122233344455' });
+
+    const plainFeed = doc('https://www.tiktok.com/following');
+    const plain = mountPlayer(plainFeed);
+    expect(find(plainFeed, 'tiktok')).toEqual({ video: plain.video as unknown as HTMLVideoElement, reelId: undefined });
+
+    for (const blocked of ['https://www.tiktok.com/messages', 'https://www.tiktok.com/@creator', 'https://www.tiktok.com/live']) {
+      const blockedDoc = doc(blocked);
+      mountPlayer(blockedDoc);
+      expect(find(blockedDoc, 'tiktok')).toBeUndefined();
+    }
   });
 });

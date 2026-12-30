@@ -106,10 +106,10 @@ describe('saveVisit', () => {
       seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
       return seed / 2_147_483_648;
     };
-    const platforms = ['youtube', 'instagram', 'facebook'] as const;
+    const platforms = ['youtube', 'instagram', 'facebook', 'tiktok'] as const;
     for (let visitIndex = 0; visitIndex < 40; visitIndex++) {
       const startedAt = NOW - Math.floor(random() * 30 * 3_600_000);
-      const base = visitFixture({ platform: platforms[visitIndex % 3], startedAt, spans: [], activeMs: 0, endedOffset: 0 });
+      const base = visitFixture({ platform: platforms[visitIndex % platforms.length], startedAt, spans: [], activeMs: 0, endedOffset: 0 });
       const spans: Visit['spans'] = [];
       let cursor = 0;
       let endedOffset = 0;

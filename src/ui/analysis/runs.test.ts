@@ -45,7 +45,7 @@ describe('buildRuns', () => {
     expect(runs[0]!.gapToNextMs).toBe(at(D, '09:10') - runs[0]!.end);
     expect(reboundCount(runs)).toBe(1);
     expect(endingCounts(runs)).toMatchObject({ full: 1, skip: 1, open: 1, skim: 1 });
-    expect(firstPlatformCounts(runs)).toEqual({ youtube: 4, instagram: 0, facebook: 0 });
+    expect(firstPlatformCounts(runs)).toEqual({ youtube: 4, instagram: 0, facebook: 0, tiktok: 0 });
   });
 
   test('gap median uses same-day gaps only; longest run is by active time', () => {
