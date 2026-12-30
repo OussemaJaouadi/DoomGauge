@@ -4,6 +4,8 @@ import viteReact from '@vitejs/plugin-react';
 import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
 
+const isVercel = Boolean((globalThis as { process?: { env?: { VERCEL?: string } } }).process?.env?.VERCEL);
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
@@ -16,7 +18,7 @@ export default defineConfig({
       },
     }),
     nitro({
-      preset: process.env.VERCEL ? 'vercel' : undefined,
+      preset: isVercel ? 'vercel' : undefined,
     }),
     viteReact(),
   ],

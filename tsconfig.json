@@ -8,6 +8,7 @@
   },
   "exclude": [
     "script",
+    "web",
     "node_modules",
     ".output",
     ".output-fixtures"

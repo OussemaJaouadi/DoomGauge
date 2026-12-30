@@ -111,9 +111,9 @@ jobs:
             const lines = ["### Extension Check"];
             if (existsSync("junit.xml")) {
               const xml = readFileSync("junit.xml", "utf8");
-              const m = xml.match(/tests="(\d+)"[^>]*assertions="(\d+)"[^>]*failures="(\d+)"[^>]*errors="(\d+)"[^>]*time="([^"]+)"/);
+              const m = xml.match(/<testsuites[^>]*tests="(\d+)"[^>]*assertions="(\d+)"[^>]*failures="(\d+)"[^>]*skipped="(\d+)"[^>]*time="([^"]+)"/);
               if (m) {
-                lines.push(`- **Tests:** ${m[1]} run · ${m[2]} assertions · ${m[3]} failures · ${m[4]} errors (${m[5]}s)`);
+                lines.push(`- **Tests:** ${m[1]} run · ${m[2]} assertions · ${m[3]} failures · ${m[4]} skipped (${Number(m[5]).toFixed(2)}s)`);
               }
             }
             if (existsSync(".output/chrome-mv3/manifest.json")) {
